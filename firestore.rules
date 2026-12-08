@@ -1,0 +1,469 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Primitives (Eight Pillars)
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Lightweight O(1) bootstrapped owner check (safe for allow list without get/exists)
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'aliefcorp.app@gmail.com';
+    }
+
+    // Full RBAC check for single-document operations
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidCategory(cat) {
+      return cat in ['Produktivitas', 'Keuangan', 'Kreatif', 'Edukasi', 'Utilitas', 'Hiburan'];
+    }
+
+    function isValidIconPreset(preset) {
+      return preset in ['productivity', 'finance', 'creative', 'education', 'utility', 'entertainment', 'custom'];
+    }
+
+    function isValidAccentTone(tone) {
+      return tone in ['teal', 'slate', 'ice', 'lavender'];
+    }
+
+    function isValidPricingType(pt) {
+      return pt in ['free', 'paid'];
+    }
+
+    function isValidRequestStatus(st) {
+      return st in ['pending', 'approved', 'rejected'];
+    }
+
+    function isValidGrantType(gt) {
+      return gt in ['visitor', 'code'];
+    }
+
+    function isValidFeaturesList(list) {
+      return list is list &&
+        list.size() <= 8 &&
+        (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 120));
+    }
+
+    function isValidAppCard(data) {
+      return data.keys().hasAll([
+          'name',
+          'shortDescription',
+          'fullDescription',
+          'category',
+          'developer',
+          'targetUrl',
+          'iconPreset',
+          'customIconUrl',
+          'accentTone',
+          'version',
+          'platform',
+          'rating',
+          'features',
+          'isPublished',
+          'isFeatured',
+          'openCount',
+          'uniqueVisitors',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name',
+          'shortDescription',
+          'fullDescription',
+          'category',
+          'developer',
+          'targetUrl',
+          'iconPreset',
+          'customIconUrl',
+          'accentTone',
+          'version',
+          'platform',
+          'rating',
+          'features',
+          'pricingType',
+          'priceLabel',
+          'paymentMethods',
+          'paymentInstructions',
+          'paymentContact',
+          'isPublished',
+          'isFeatured',
+          'openCount',
+          'uniqueVisitors',
+          'createdAt',
+          'updatedAt',
+          'lastOpenedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.shortDescription is string && data.shortDescription.size() >= 1 && data.shortDescription.size() <= 180 &&
+        data.fullDescription is string && data.fullDescription.size() >= 1 && data.fullDescription.size() <= 2000 &&
+        data.category is string && isValidCategory(data.category) &&
+        data.developer is string && data.developer.size() >= 1 && data.developer.size() <= 80 &&
+        data.targetUrl is string && data.targetUrl.size() >= 8 && data.targetUrl.size() <= 500 &&
+        data.targetUrl.matches('^https?://.+') &&
+        data.iconPreset is string && isValidIconPreset(data.iconPreset) &&
+        data.customIconUrl is string && data.customIconUrl.size() <= 500 &&
+        data.accentTone is string && isValidAccentTone(data.accentTone) &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 24 &&
+        data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        isValidFeaturesList(data.features) &&
+        (!('pricingType' in data) || (data.pricingType is string && isValidPricingType(data.pricingType))) &&
+        (!('priceLabel' in data) || (data.priceLabel is string && data.priceLabel.size() <= 40)) &&
+        (!('paymentMethods' in data) || (data.paymentMethods is string && data.paymentMethods.size() <= 300)) &&
+        (!('paymentInstructions' in data) || (data.paymentInstructions is string && data.paymentInstructions.size() <= 1000)) &&
+        (!('paymentContact' in data) || (data.paymentContact is string && data.paymentContact.size() <= 200)) &&
+        data.isPublished is bool &&
+        data.isFeatured is bool &&
+        data.openCount is int && data.openCount >= 0 &&
+        data.uniqueVisitors is int && data.uniqueVisitors >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('lastOpenedAt' in data) || data.lastOpenedAt is timestamp);
+    }
+
+    function isValidAppReview(data) {
+      return data.keys().hasAll([
+          'appId',
+          'appName',
+          'reviewerName',
+          'rating',
+          'comment',
+          'isVisible',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'appName',
+          'reviewerName',
+          'rating',
+          'comment',
+          'isVisible',
+          'createdAt'
+        ]) &&
+        isValidId(data.appId) && data.appId.size() <= 64 &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80 &&
+        data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 60 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 600 &&
+        data.isVisible is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+          'appId',
+          'appName',
+          'visitorId',
+          'visitorName',
+          'deviceLabel',
+          'openedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'appName',
+          'visitorId',
+          'visitorName',
+          'deviceLabel',
+          'openedAt'
+        ]) &&
+        isValidId(data.appId) && data.appId.size() <= 64 &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80 &&
+        isValidId(data.visitorId) && data.visitorId.size() >= 4 && data.visitorId.size() <= 64 &&
+        data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 60 &&
+        data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 60 &&
+        data.openedAt is timestamp &&
+        data.openedAt == request.time;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll([
+          'appId',
+          'appName',
+          'visitorId',
+          'buyerName',
+          'buyerContact',
+          'paymentMethod',
+          'paymentNote',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'appName',
+          'visitorId',
+          'buyerName',
+          'buyerContact',
+          'paymentMethod',
+          'paymentNote',
+          'status',
+          'accessCode',
+          'adminNote',
+          'createdAt',
+          'reviewedAt'
+        ]) &&
+        isValidId(data.appId) && data.appId.size() <= 64 &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80 &&
+        isValidId(data.visitorId) && data.visitorId.size() >= 4 && data.visitorId.size() <= 64 &&
+        data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+        data.buyerContact is string && data.buyerContact.size() >= 3 && data.buyerContact.size() <= 120 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 80 &&
+        data.paymentNote is string && data.paymentNote.size() >= 1 && data.paymentNote.size() <= 400 &&
+        data.status is string && isValidRequestStatus(data.status) &&
+        (!('accessCode' in data) || (data.accessCode is string && data.accessCode.size() <= 32)) &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    function isValidPaidGrant(data) {
+      return data.keys().hasAll([
+          'appId',
+          'appName',
+          'grantKey',
+          'grantType',
+          'recipientLabel',
+          'isActive',
+          'grantedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appId',
+          'appName',
+          'grantKey',
+          'grantType',
+          'recipientLabel',
+          'isActive',
+          'grantedAt'
+        ]) &&
+        isValidId(data.appId) && data.appId.size() <= 64 &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80 &&
+        isValidId(data.grantKey) && data.grantKey.size() >= 4 && data.grantKey.size() <= 64 &&
+        data.grantType is string && isValidGrantType(data.grantType) &&
+        data.recipientLabel is string && data.recipientLabel.size() >= 1 && data.recipientLabel.size() <= 80 &&
+        data.isActive is bool &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'addedAt']) &&
+        data.keys().hasOnly(['email', 'addedAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.addedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /apps/{appId}
+    // ---------------------------------------------------------
+    match /apps/{appId} {
+      allow get: if isValidId(appId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isBootstrappedAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(appId) &&
+        isValidAppCard(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isValidId(appId) &&
+        isValidAppCard(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Admin full update of non-immutable fields
+          (isAdmin() &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'shortDescription',
+              'fullDescription',
+              'category',
+              'developer',
+              'targetUrl',
+              'iconPreset',
+              'customIconUrl',
+              'accentTone',
+              'version',
+              'platform',
+              'rating',
+              'features',
+              'pricingType',
+              'priceLabel',
+              'paymentMethods',
+              'paymentInstructions',
+              'paymentContact',
+              'isPublished',
+              'isFeatured',
+              'openCount',
+              'uniqueVisitors',
+              'updatedAt',
+              'lastOpenedAt'
+            ])) ||
+          // Action 2: Public visitor atomic +1 open count increment on published apps
+          (existing().isPublished == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['openCount', 'uniqueVisitors', 'lastOpenedAt']) &&
+            incoming().openCount is int &&
+            incoming().openCount == existing().openCount + 1 &&
+            incoming().uniqueVisitors is int &&
+            (incoming().uniqueVisitors == existing().uniqueVisitors ||
+              incoming().uniqueVisitors == existing().uniqueVisitors + 1) &&
+            incoming().lastOpenedAt == request.time)
+        );
+
+      allow delete: if isSignedIn() && isValidId(appId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /appReviews/{reviewId}
+    // ---------------------------------------------------------
+    match /appReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (resource.data.isVisible == true || isAdmin());
+      allow list: if resource.data.isVisible == true || isBootstrappedAdmin();
+
+      // Visitors can submit ratings & comments for an existing published app
+      allow create: if isValidId(reviewId) &&
+        isValidAppReview(incoming()) &&
+        incoming().isVisible == true &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
+        get(/databases/$(database)/documents/apps/$(incoming().appId)).data.isPublished == true;
+
+      // Only verified administrators can toggle visibility of reviews
+      allow update: if isSignedIn() &&
+        isValidId(reviewId) &&
+        isValidAppReview(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().appId == existing().appId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isVisible']) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(reviewId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /accessLogs/{logId}
+    // ---------------------------------------------------------
+    match /accessLogs/{logId} {
+      // Strictly Admin-only reads to protect visitor activity logs
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+
+      // Visitors can append an immutable open record for an existing published app
+      allow create: if isValidId(logId) &&
+        isValidAccessLog(incoming()) &&
+        exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
+        get(/databases/$(database)/documents/apps/$(incoming().appId)).data.isPublished == true;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(logId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /accessRequests/{requestId}
+    // ---------------------------------------------------------
+    match /accessRequests/{requestId} {
+      // Strictly Admin-only reads to isolate buyer contact PII
+      allow get: if isSignedIn() && isValidId(requestId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+
+      // Buyers can submit a pending payment confirmation for an existing published paid app
+      allow create: if isValidId(requestId) &&
+        isValidAccessRequest(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        !('reviewedAt' in incoming()) &&
+        !('accessCode' in incoming()) &&
+        exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
+        get(/databases/$(database)/documents/apps/$(incoming().appId)).data.isPublished == true;
+
+      // Only verified administrators can approve/reject payment requests
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidAccessRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().appId == existing().appId &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().reviewedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accessCode', 'adminNote', 'reviewedAt']) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /paidGrants/{grantId}
+    // ---------------------------------------------------------
+    match /paidGrants/{grantId} {
+      // Single-document lookup by deterministic key {appId}__{visitorId|accessCode}; no PII stored
+      allow get: if isValidId(grantId);
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(grantId) &&
+        isValidPaidGrant(incoming()) &&
+        incoming().grantedAt == request.time &&
+        exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(grantId) &&
+        isValidPaidGrant(incoming()) &&
+        incoming().grantedAt == existing().grantedAt &&
+        incoming().appId == existing().appId &&
+        incoming().grantKey == existing().grantKey &&
+        incoming().grantType == existing().grantType &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'recipientLabel', 'appName']) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(grantId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /admins/{adminUid}
+    // ---------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isBootstrappedAdmin() || (isVerifiedEmail() && request.auth.uid == adminUid));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().addedAt == request.time &&
+        isBootstrappedAdmin();
+      allow update: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().addedAt == existing().addedAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email']) &&
+        isBootstrappedAdmin();
+      allow delete: if isSignedIn() && isValidId(adminUid) && isBootstrappedAdmin();
+    }
+  }
+}

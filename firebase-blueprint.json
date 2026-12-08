@@ -1,0 +1,455 @@
+{
+  "entities": {
+    "AppCard": {
+      "title": "AppCard",
+      "description": "A Play Store-style application card managed by administrators and opened by visitors with real-time usage statistics and free/paid access control.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shortDescription": {
+          "type": "string",
+          "description": "Concise summary displayed on catalog cards.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "fullDescription": {
+          "type": "string",
+          "description": "Detailed Play Store-style explanation shown on the app detail screen.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "description": "Catalog category of the application.",
+          "enum": ["Produktivitas", "Keuangan", "Kreatif", "Edukasi", "Utilitas", "Hiburan"]
+        },
+        "developer": {
+          "type": "string",
+          "description": "Creator or publisher name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Destination URL opened when an authorized visitor clicks Buka Aplikasi.",
+          "minLength": 8,
+          "maxLength": 500,
+          "pattern": "^https?://.+"
+        },
+        "iconPreset": {
+          "type": "string",
+          "description": "Visual icon preset key or custom image mode.",
+          "enum": ["productivity", "finance", "creative", "education", "utility", "entertainment", "custom"]
+        },
+        "customIconUrl": {
+          "type": "string",
+          "description": "Optional custom icon URL when iconPreset is custom.",
+          "maxLength": 500
+        },
+        "accentTone": {
+          "type": "string",
+          "description": "Surface tint for tactile 3D card styling.",
+          "enum": ["teal", "slate", "ice", "lavender"]
+        },
+        "version": {
+          "type": "string",
+          "description": "Application version string.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "platform": {
+          "type": "string",
+          "description": "Target platform label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "rating": {
+          "type": "number",
+          "description": "Editorial rating between 1.0 and 5.0."
+        },
+        "features": {
+          "type": "array",
+          "description": "Bounded list of up to 8 key application highlights."
+        },
+        "pricingType": {
+          "type": "string",
+          "description": "Access model of the application: free (unlimited access) or paid (requires admin grant after payment).",
+          "enum": ["free", "paid"]
+        },
+        "priceLabel": {
+          "type": "string",
+          "description": "Formatted price label displayed on paid cards (e.g. Rp 49.000).",
+          "maxLength": 40
+        },
+        "paymentMethods": {
+          "type": "string",
+          "description": "Supported payment methods for paid apps (e.g. QRIS, Transfer BCA, DANA, GoPay).",
+          "maxLength": 300
+        },
+        "paymentInstructions": {
+          "type": "string",
+          "description": "Detailed payment steps, account info, and activation guide for paid apps.",
+          "maxLength": 1000
+        },
+        "paymentContact": {
+          "type": "string",
+          "description": "Admin payment confirmation contact (WhatsApp link, email, or handle).",
+          "maxLength": 200
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the card is visible in the public catalog."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the card is highlighted in the featured section."
+        },
+        "openCount": {
+          "type": "integer",
+          "description": "Real-time total count of how many times users opened this app."
+        },
+        "uniqueVisitors": {
+          "type": "integer",
+          "description": "Real-time count of unique visitors who have opened this app."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the app card was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the app card was last updated by an admin."
+        },
+        "lastOpenedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent visitor open."
+        }
+      },
+      "required": [
+        "name",
+        "shortDescription",
+        "fullDescription",
+        "category",
+        "developer",
+        "targetUrl",
+        "iconPreset",
+        "customIconUrl",
+        "accentTone",
+        "version",
+        "platform",
+        "rating",
+        "features",
+        "isPublished",
+        "isFeatured",
+        "openCount",
+        "uniqueVisitors",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppReview": {
+      "title": "AppReview",
+      "description": "Publicly visible user star rating (1-5) and comment for a published application, without exposing private visitor IDs or PII.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Document ID of the reviewed application.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Snapshot display name of the reviewed application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "reviewerName": {
+          "type": "string",
+          "description": "Public nickname chosen by the reviewer.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating between 1 and 5."
+        },
+        "comment": {
+          "type": "string",
+          "description": "User review comment about the application.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "isVisible": {
+          "type": "boolean",
+          "description": "Whether the review is visible in the public catalog (moderated by Admin)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was submitted."
+        }
+      },
+      "required": [
+        "appId",
+        "appName",
+        "reviewerName",
+        "rating",
+        "comment",
+        "isVisible",
+        "createdAt"
+      ]
+    },
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "Immutable visitor access record written when a user opens an application.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Document ID of the opened app card.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Snapshot name of the opened application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Pseudonymous client-generated visitor identifier.",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visitorName": {
+          "type": "string",
+          "description": "Display nickname of the visitor.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Non-PII browser and device summary label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "openedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the application was opened."
+        }
+      },
+      "required": [
+        "appId",
+        "appName",
+        "visitorId",
+        "visitorName",
+        "deviceLabel",
+        "openedAt"
+      ]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Payment confirmation and paid-app access request submitted by a buyer and reviewed exclusively by administrators.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Document ID of the paid application requested.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Display name of the requested application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Pseudonymous visitor ID to unlock automatically upon approval.",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerName": {
+          "type": "string",
+          "description": "Name of the buyer who completed payment.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "buyerContact": {
+          "type": "string",
+          "description": "Buyer WhatsApp number or email for payment verification (strictly Admin-readable PII).",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment method used by the buyer (e.g. QRIS, BCA, DANA).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "paymentNote": {
+          "type": "string",
+          "description": "Transfer reference, sender name, or payment confirmation note.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "description": "Verification status managed by administrators.",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "accessCode": {
+          "type": "string",
+          "description": "Optional unlock code issued by admin upon approval for cross-device access.",
+          "maxLength": 32
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional admin review note.",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when an admin reviewed the request."
+        }
+      },
+      "required": [
+        "appId",
+        "appName",
+        "visitorId",
+        "buyerName",
+        "buyerContact",
+        "paymentMethod",
+        "paymentNote",
+        "status",
+        "createdAt"
+      ]
+    },
+    "PaidGrant": {
+      "title": "PaidGrant",
+      "description": "Non-PII admin-issued entitlement unlocking a specific paid app for a visitorId or access code.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Document ID of the unlocked paid application.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Snapshot display name of the unlocked application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "grantKey": {
+          "type": "string",
+          "description": "Visitor ID or access code granted access to the app.",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantType": {
+          "type": "string",
+          "description": "Whether this grant targets a visitor browser ID or a shareable access code.",
+          "enum": ["visitor", "code"]
+        },
+        "recipientLabel": {
+          "type": "string",
+          "description": "Non-PII display label for admin reference (e.g. buyer name).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this paid access grant is currently active."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin issued this grant."
+        }
+      },
+      "required": [
+        "appId",
+        "appName",
+        "grantKey",
+        "grantType",
+        "recipientLabel",
+        "isActive",
+        "grantedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator registry document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the administrator.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/AppCard" },
+      "description": "Publicly readable (when isPublished is true) and admin-managed catalog of Play Store application cards with free/paid metadata and real-time open statistics."
+    },
+    "/appReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AppReview" },
+      "description": "Publicly readable (when isVisible is true) visitor star ratings and comments for published applications, moderated by verified administrators."
+    },
+    "/accessLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AccessLog" },
+      "description": "Append-only log of visitor app launches, readable exclusively by verified administrators."
+    },
+    "/accessRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Payment confirmation requests submitted by buyers for paid apps; strictly readable and reviewable only by verified administrators to protect buyer contact PII."
+    },
+    "/paidGrants/{grantId}": {
+      "schema": { "$ref": "#/entities/PaidGrant" },
+      "description": "Admin-issued non-PII access entitlements keyed by {appId}__{grantKey}, allowing deterministic single-document lookup without listing."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Role-based access control directory of administrators, strictly restricted to verified admins."
+    }
+  }
+}

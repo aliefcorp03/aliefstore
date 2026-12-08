@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function () {
+        try {
+          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && typeof desc.get === 'function' && !desc.set && desc.configurable) {
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: desc.enumerable,
+              get: desc.get,
+              set: function () {},
+            });
+          }
+        } catch (_) {}
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var filename = typeof event.filename === 'string' ? event.filename : '';
+            var stack =
+              event.error && typeof event.error.stack === 'string'
+                ? event.error.stack
+                : '';
+            var message = typeof event.message === 'string' ? event.message : '';
+            var isExtensionFetchError =
+              (filename.indexOf('chrome-extension://') === 0 ||
+                stack.indexOf('chrome-extension://') !== -1) &&
+              message.indexOf('Cannot set property fetch') !== -1;
+            if (isExtensionFetchError) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Katalog Aplikasi Hub</title>
+    <meta
+      name="description"
+      content="Portal katalog aplikasi bergaya Play Store dengan tampilan 3D taktil, halaman detail aplikasi, tombol buka langsung, dashboard admin, serta statistik akses pengguna secara real-time."
+    />
+    <meta property="og:title" content="Katalog Aplikasi Hub" />
+    <meta
+      property="og:description"
+      content="Portal katalog aplikasi bergaya Play Store dengan statistik pengguna real-time dan dashboard admin."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

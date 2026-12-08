@@ -1,0 +1,6 @@
+{
+  "name": "Katalog Aplikasi Hub",
+  "description": "Portal katalog aplikasi bergaya Play Store dengan tampilan 3D taktil, halaman detail aplikasi, tombol buka langsung, dashboard admin, serta statistik akses pengguna secara real-time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
