@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, X } from 'lucide-react';
+import { Check, Lock, Save, Unlock, X } from 'lucide-react';
 import {
   ACCENT_TONES,
   APP_CATEGORIES,
@@ -11,6 +11,7 @@ import {
   type IconPreset,
 } from '../types/app';
 import { validateAppInput } from '../utils/analytics';
+import { AppArtwork } from './AppArtwork';
 
 interface AppFormModalProps {
   open: boolean;
@@ -47,10 +48,19 @@ const ICON_PRESET_LABELS: Record<IconPreset, string> = {
   productivity: '3D Produktivitas',
   finance: '3D Keuangan',
   creative: '3D Kreatif',
-  education: 'Ikon Edukasi',
-  utility: 'Ikon Utilitas',
-  entertainment: 'Ikon Hiburan',
-  custom: 'URL Gambar Kustom',
+  education: 'Edukasi',
+  utility: 'Utilitas',
+  entertainment: 'Eksplorasi',
+  rocket: 'Roket / Rilis',
+  gamepad: 'Game',
+  music: 'Musik / Audio',
+  camera: 'Kamera / Foto',
+  code: 'Kode / Dev',
+  shopping: 'Toko / Belanja',
+  shield: 'Keamanan',
+  sparkles: 'AI / Spesial',
+  globe: 'Web / Global',
+  custom: 'URL Kustom',
 };
 
 const TONE_LABELS: Record<AccentTone, string> = {
@@ -58,6 +68,25 @@ const TONE_LABELS: Record<AccentTone, string> = {
   slate: 'Abu Slate',
   ice: 'Biru Es',
   lavender: 'Lavender',
+  mint: 'Hijau Mint',
+  peach: 'Persik Hangat',
+  amber: 'Kuning Madu',
+  rose: 'Mawar Pastel',
+  sky: 'Biru Langit',
+  coral: 'Koral Cerah',
+};
+
+const TONE_CARD_CLASS: Record<AccentTone, string> = {
+  teal: 'clay-card-teal',
+  slate: 'clay-card-slate',
+  ice: 'clay-card-ice',
+  lavender: 'clay-card-lavender',
+  mint: 'clay-card-mint',
+  peach: 'clay-card-peach',
+  amber: 'clay-card-amber',
+  rose: 'clay-card-rose',
+  sky: 'clay-card-sky',
+  coral: 'clay-card-coral',
 };
 
 export function AppFormModal({
@@ -139,6 +168,9 @@ export function AppFormModal({
     }
   };
 
+  const previewToneClass = TONE_CARD_CLASS[form.accentTone] ?? 'clay-card-slate';
+  const previewIsPaid = form.pricingType === 'paid';
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#102030]/60 backdrop-blur-[2px] overflow-y-auto"
@@ -205,7 +237,7 @@ export function AppFormModal({
                 maxLength={80}
                 value={form.developer}
                 onChange={(e) => setForm({ ...form, developer: e.target.value })}
-                placeholder="Contoh: Nusa Digital Studio"
+                placeholder="Contoh: Alief Production"
                 className="clay-input w-full rounded-xl px-3.5 py-2.5 text-sm text-[#142534] placeholder:text-[#587084] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
               />
               {errors.developer && (
@@ -214,28 +246,28 @@ export function AppFormModal({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="app-url"
-              className="block text-xs font-bold text-[#1d3245] mb-1.5"
-            >
-              URL Tujuan Aplikasi (Dibuka saat klik tombol Buka) *
-            </label>
-            <input
-              id="app-url"
-              type="url"
-              maxLength={500}
-              value={form.targetUrl}
-              onChange={(e) => setForm({ ...form, targetUrl: e.target.value })}
-              placeholder="https://aplikasi-kamu.com"
-              className="clay-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#142534] placeholder:text-[#587084] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
-            />
-            {errors.targetUrl && (
-              <p className="mt-1 text-xs font-medium text-[#a32121]">{errors.targetUrl}</p>
-            )}
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="app-url"
+                className="block text-xs font-bold text-[#1d3245] mb-1.5"
+              >
+                URL Tujuan Aplikasi (Dibuka saat klik tombol Buka) *
+              </label>
+              <input
+                id="app-url"
+                type="url"
+                maxLength={500}
+                value={form.targetUrl}
+                onChange={(e) => setForm({ ...form, targetUrl: e.target.value })}
+                placeholder="https://aplikasi-kamu.com"
+                className="clay-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#142534] placeholder:text-[#587084] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
+              />
+              {errors.targetUrl && (
+                <p className="mt-1 text-xs font-medium text-[#a32121]">{errors.targetUrl}</p>
+              )}
+            </div>
+
             <div>
               <label
                 htmlFor="app-category"
@@ -258,78 +290,171 @@ export function AppFormModal({
                 ))}
               </select>
             </div>
-
-            <div>
-              <label
-                htmlFor="app-icon-preset"
-                className="block text-xs font-bold text-[#1d3245] mb-1.5"
-              >
-                Gaya Ikon
-              </label>
-              <select
-                id="app-icon-preset"
-                value={form.iconPreset}
-                onChange={(e) =>
-                  setForm({ ...form, iconPreset: e.target.value as IconPreset })
-                }
-                className="clay-input w-full rounded-xl px-3 py-2.5 text-sm text-[#142534] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
-              >
-                {ICON_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {ICON_PRESET_LABELS[preset]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="app-tone"
-                className="block text-xs font-bold text-[#1d3245] mb-1.5"
-              >
-                Warna Kartu
-              </label>
-              <select
-                id="app-tone"
-                value={form.accentTone}
-                onChange={(e) =>
-                  setForm({ ...form, accentTone: e.target.value as AccentTone })
-                }
-                className="clay-input w-full rounded-xl px-3 py-2.5 text-sm text-[#142534] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
-              >
-                {ACCENT_TONES.map((tone) => (
-                  <option key={tone} value={tone}>
-                    {TONE_LABELS[tone]}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
-          {form.iconPreset === 'custom' && (
-            <div>
-              <label
-                htmlFor="app-custom-icon"
-                className="block text-xs font-bold text-[#1d3245] mb-1.5"
-              >
-                URL Ikon Kustom *
-              </label>
-              <input
-                id="app-custom-icon"
-                type="url"
-                maxLength={500}
-                value={form.customIconUrl}
-                onChange={(e) => setForm({ ...form, customIconUrl: e.target.value })}
-                placeholder="https://.../icon.png"
-                className="clay-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#142534] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
-              />
-              {errors.customIconUrl && (
-                <p className="mt-1 text-xs font-medium text-[#a32121]">
-                  {errors.customIconUrl}
+          {/* Visual Preview + Icon & Card Color Pickers */}
+          <div className="rounded-2xl bg-[#c9d8e2]/65 p-4 space-y-4 border border-[#1c3245]/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#142636]">
+                  Tampilan Kartu & Gaya Ikon
                 </p>
-              )}
+                <p className="text-[11px] text-[#3a5266]">
+                  Pilih dari {ICON_PRESETS.length} gaya ikon dan {ACCENT_TONES.length} variasi warna kartu.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-[#1d3a4a] bg-white/45 px-2.5 py-1 rounded-lg self-start sm:self-auto">
+                {ICON_PRESET_LABELS[form.iconPreset]} · {TONE_LABELS[form.accentTone]}
+              </span>
             </div>
-          )}
+
+            {/* Live Preview Card Strip */}
+            <div
+              className={`${previewToneClass} rounded-[20px] p-4 transition-all`}
+              aria-label="Pratinjau warna kartu dan ikon aplikasi"
+            >
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                {previewIsPaid ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-[#24384e] text-[#f7dca1]">
+                    <Lock className="w-3 h-3" />
+                    <span>Berbayar (Paid)</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-[#185a4a]/16 text-[#114237]">
+                    <Unlock className="w-3 h-3" />
+                    <span>Gratis (Free)</span>
+                  </span>
+                )}
+                <span className="text-[11px] font-bold font-mono-num text-[#192f42]">
+                  {previewIsPaid ? form.priceLabel.trim() || 'Rp ...' : 'Akses Sepuasnya'}
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <AppArtwork
+                  name={form.name.trim() || 'Pratinjau Aplikasi'}
+                  iconPreset={form.iconPreset}
+                  customIconUrl={form.customIconUrl}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-base font-bold text-[#142534] truncate">
+                    {form.name.trim() || 'Nama Aplikasi Anda'}
+                  </p>
+                  <p className="text-xs font-medium text-[#2c4357] truncate">
+                    {form.category} · {form.developer.trim() || 'Alief Production'}
+                  </p>
+                  <p className="mt-1 text-xs text-[#24394b] truncate">
+                    {form.shortDescription.trim() ||
+                      'Ringkasan aplikasi akan tampil di sini.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* 16 Icon Style Picker */}
+            <div>
+              <span className="block text-xs font-bold text-[#1d3245] mb-2">
+                Pilih Gaya Ikon
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Pilih gaya ikon aplikasi"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+              >
+                {ICON_PRESETS.map((preset) => {
+                  const selected = form.iconPreset === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setForm({ ...form, iconPreset: preset })}
+                      className={`flex items-center gap-2 p-2 rounded-xl text-left transition-all cursor-pointer border ${
+                        selected
+                          ? 'bg-white/75 border-[#2d6d7c] ring-2 ring-[#2d6d7c]/35 shadow-sm'
+                          : 'bg-white/35 border-[#1c3245]/10 hover:bg-white/60'
+                      }`}
+                    >
+                      <AppArtwork
+                        name={ICON_PRESET_LABELS[preset]}
+                        iconPreset={preset}
+                        customIconUrl={preset === 'custom' ? form.customIconUrl : undefined}
+                        size="sm"
+                      />
+                      <span className="text-[11.5px] font-bold text-[#142534] leading-tight line-clamp-2">
+                        {ICON_PRESET_LABELS[preset]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 10 Card Color Tone Picker */}
+            <div>
+              <span className="block text-xs font-bold text-[#1d3245] mb-2">
+                Pilih Warna Kartu
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Pilih warna kartu aplikasi"
+                className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+              >
+                {ACCENT_TONES.map((tone) => {
+                  const selected = form.accentTone === tone;
+                  return (
+                    <button
+                      key={tone}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setForm({ ...form, accentTone: tone })}
+                      className={`${TONE_CARD_CLASS[tone]} relative flex items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                        selected
+                          ? 'ring-2 ring-[#162d3f] ring-offset-1 ring-offset-[#c9d8e2] scale-[1.02]'
+                          : 'opacity-90 hover:opacity-100'
+                      }`}
+                    >
+                      <span className="text-[11px] font-bold text-[#122433] leading-tight truncate">
+                        {TONE_LABELS[tone]}
+                      </span>
+                      {selected && (
+                        <span className="w-4 h-4 rounded-full bg-[#162d3f] text-white flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {form.iconPreset === 'custom' && (
+              <div>
+                <label
+                  htmlFor="app-custom-icon"
+                  className="block text-xs font-bold text-[#1d3245] mb-1.5"
+                >
+                  URL Ikon Kustom *
+                </label>
+                <input
+                  id="app-custom-icon"
+                  type="url"
+                  maxLength={500}
+                  value={form.customIconUrl}
+                  onChange={(e) => setForm({ ...form, customIconUrl: e.target.value })}
+                  placeholder="https://.../icon.png"
+                  className="clay-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#142534] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a7b8b]"
+                />
+                {errors.customIconUrl && (
+                  <p className="mt-1 text-xs font-medium text-[#a32121]">
+                    {errors.customIconUrl}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
 
           <div>
             <label

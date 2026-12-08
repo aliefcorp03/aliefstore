@@ -50,11 +50,39 @@ service cloud.firestore {
     }
 
     function isValidIconPreset(preset) {
-      return preset in ['productivity', 'finance', 'creative', 'education', 'utility', 'entertainment', 'custom'];
+      return preset in [
+        'productivity',
+        'finance',
+        'creative',
+        'education',
+        'utility',
+        'entertainment',
+        'rocket',
+        'gamepad',
+        'music',
+        'camera',
+        'code',
+        'shopping',
+        'shield',
+        'sparkles',
+        'globe',
+        'custom'
+      ];
     }
 
     function isValidAccentTone(tone) {
-      return tone in ['teal', 'slate', 'ice', 'lavender'];
+      return tone in [
+        'teal',
+        'slate',
+        'ice',
+        'lavender',
+        'mint',
+        'peach',
+        'amber',
+        'rose',
+        'sky',
+        'coral'
+      ];
     }
 
     function isValidPricingType(pt) {

@@ -45,7 +45,24 @@
         "iconPreset": {
           "type": "string",
           "description": "Visual icon preset key or custom image mode.",
-          "enum": ["productivity", "finance", "creative", "education", "utility", "entertainment", "custom"]
+          "enum": [
+            "productivity",
+            "finance",
+            "creative",
+            "education",
+            "utility",
+            "entertainment",
+            "rocket",
+            "gamepad",
+            "music",
+            "camera",
+            "code",
+            "shopping",
+            "shield",
+            "sparkles",
+            "globe",
+            "custom"
+          ]
         },
         "customIconUrl": {
           "type": "string",
@@ -55,7 +72,18 @@
         "accentTone": {
           "type": "string",
           "description": "Surface tint for tactile 3D card styling.",
-          "enum": ["teal", "slate", "ice", "lavender"]
+          "enum": [
+            "teal",
+            "slate",
+            "ice",
+            "lavender",
+            "mint",
+            "peach",
+            "amber",
+            "rose",
+            "sky",
+            "coral"
+          ]
         },
         "version": {
           "type": "string",

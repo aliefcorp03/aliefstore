@@ -13,9 +13,28 @@ export type IconPreset =
   | 'education'
   | 'utility'
   | 'entertainment'
+  | 'rocket'
+  | 'gamepad'
+  | 'music'
+  | 'camera'
+  | 'code'
+  | 'shopping'
+  | 'shield'
+  | 'sparkles'
+  | 'globe'
   | 'custom';
 
-export type AccentTone = 'teal' | 'slate' | 'ice' | 'lavender';
+export type AccentTone =
+  | 'teal'
+  | 'slate'
+  | 'ice'
+  | 'lavender'
+  | 'mint'
+  | 'peach'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'coral';
 
 export type PricingType = 'free' | 'paid';
 
@@ -41,6 +60,15 @@ export const ICON_PRESETS: readonly IconPreset[] = [
   'education',
   'utility',
   'entertainment',
+  'rocket',
+  'gamepad',
+  'music',
+  'camera',
+  'code',
+  'shopping',
+  'shield',
+  'sparkles',
+  'globe',
   'custom',
 ] as const;
 
@@ -49,6 +77,12 @@ export const ACCENT_TONES: readonly AccentTone[] = [
   'slate',
   'ice',
   'lavender',
+  'mint',
+  'peach',
+  'amber',
+  'rose',
+  'sky',
+  'coral',
 ] as const;
 
 export const PRICING_TYPES: readonly PricingType[] = ['free', 'paid'] as const;

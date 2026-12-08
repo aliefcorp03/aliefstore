@@ -94,3 +94,11 @@ export function saveLocalOpenHistory(entries: AccessLogEntry[]): void {
     // Ignore storage write errors
   }
 }
+
+export function clearLocalOpenHistory(): void {
+  try {
+    localStorage.removeItem(LOCAL_HISTORY_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}

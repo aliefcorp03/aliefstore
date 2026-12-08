@@ -1,8 +1,10 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -710,5 +712,68 @@ export async function seedStarterAppsToFirestore(): Promise<void> {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Resets all catalog open counters, deletes all user reviews & access logs in Firestore
+ * so ratings, comments, stars, and open statistics start completely fresh from 0.
+ */
+export async function resetAllCatalogMetricsInFirestore(): Promise<{
+  resetAppsCount: number;
+  deletedReviewsCount: number;
+  deletedLogsCount: number;
+}> {
+  let resetAppsCount = 0;
+  let deletedReviewsCount = 0;
+  let deletedLogsCount = 0;
+
+  try {
+    const [appsSnap, reviewsSnap, logsSnap] = await Promise.all([
+      getDocs(collection(db, 'apps')),
+      getDocs(collection(db, 'appReviews')),
+      getDocs(collection(db, 'accessLogs')),
+    ]);
+
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    for (const appDoc of appsSnap.docs) {
+      resetAppsCount += 1;
+      ops.push((batch) => {
+        batch.update(appDoc.ref, {
+          openCount: 0,
+          uniqueVisitors: 0,
+          lastOpenedAt: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    }
+
+    for (const revDoc of reviewsSnap.docs) {
+      deletedReviewsCount += 1;
+      ops.push((batch) => {
+        batch.delete(revDoc.ref);
+      });
+    }
+
+    for (const logDoc of logsSnap.docs) {
+      deletedLogsCount += 1;
+      ops.push((batch) => {
+        batch.delete(logDoc.ref);
+      });
+    }
+
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      for (const applyOp of ops.slice(i, i + CHUNK_SIZE)) {
+        applyOp(batch);
+      }
+      await batch.commit();
+    }
+
+    return { resetAppsCount, deletedReviewsCount, deletedLogsCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'apps');
   }
 }

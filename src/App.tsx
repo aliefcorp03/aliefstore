@@ -10,6 +10,7 @@ import {
   grantManualPaidAccessInFirestore,
   recordAppOpenInFirestore,
   rejectAccessRequestInFirestore,
+  resetAllCatalogMetricsInFirestore,
   revokePaidGrantInFirestore,
   seedStarterAppsToFirestore,
   submitAccessRequestInFirestore,
@@ -43,11 +44,13 @@ import type {
 import {
   buildGrantDocId,
   filterApps,
+  formatFirebaseAuthError,
   generateAccessCode,
   hasUnlockedAppAccess,
   type SortOrder,
 } from './utils/analytics';
 import {
+  clearLocalOpenHistory,
   detectDeviceLabel,
   loadLocalOpenHistory,
   loadVisitorProfile,
@@ -218,13 +221,13 @@ export default function App() {
   }, [selectedApp, visitor.visitorId, usingStarterFallback]);
 
   const adminAccessLogs: AccessLogEntry[] = useMemo(() => {
-    if (cloudAccessLogs && cloudAccessLogs.length > 0) {
+    if (!usingStarterFallback && cloudAccessLogs !== null) {
       return cloudAccessLogs;
     }
     return [...localHistory, ...SAMPLE_ACCESS_LOGS].sort(
       (a, b) => b.openedAtMs - a.openedAtMs
     );
-  }, [cloudAccessLogs, localHistory]);
+  }, [usingStarterFallback, cloudAccessLogs, localHistory]);
 
   const adminAccessRequests: AccessRequest[] = usingStarterFallback
     ? fallbackRequests
@@ -468,10 +471,11 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError('Proses login Google gagal. Pastikan pop-up browser diizinkan.');
+      const hostname =
+        typeof window !== 'undefined' ? window.location.hostname : '';
+      const friendlyError = formatFirebaseAuthError(err, hostname);
+      if (friendlyError) {
+        setAuthError(friendlyError);
       }
     }
   };
@@ -655,6 +659,39 @@ export default function App() {
                 await revokePaidGrantInFirestore(grantId);
               }}
               onSeedStarterApps={seedStarterAppsToFirestore}
+              onResetAllStats={async () => {
+                clearLocalOpenHistory();
+                setLocalHistory([]);
+                setVisitor((prev) => {
+                  const next: VisitorProfile = {
+                    ...prev,
+                    openedAppIds: [],
+                  };
+                  saveVisitorProfile(next);
+                  return next;
+                });
+
+                if (usingStarterFallback) {
+                  const resetCount = starterFallbackApps.length;
+                  const deletedRevs = fallbackReviews.length;
+                  setStarterFallbackApps((prev) =>
+                    prev.map((app) => ({
+                      ...app,
+                      openCount: 0,
+                      uniqueVisitors: 0,
+                      lastOpenedAtMs: undefined,
+                    }))
+                  );
+                  setFallbackReviews([]);
+                  return {
+                    resetAppsCount: resetCount,
+                    deletedReviewsCount: deletedRevs,
+                    deletedLogsCount: 0,
+                  };
+                }
+
+                return resetAllCatalogMetricsInFirestore();
+              }}
               onToggleReviewVisibility={async (reviewId: string, nextVisible: boolean) => {
                 if (usingStarterFallback) {
                   setFallbackReviews((prev) =>

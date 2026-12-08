@@ -6,6 +6,7 @@ import {
   computeReviewStats,
   computeTopAppShares,
   filterApps,
+  formatFirebaseAuthError,
   generateAccessCode,
   hasUnlockedAppAccess,
   normalizeAppId,
@@ -189,6 +190,50 @@ test('validateAppInput accepts valid free and paid blueprint-compliant payloads'
   assert.deepEqual(result.errors, {});
 });
 
+test('validateAppInput accepts all expanded icon presets and card colors and rejects unknown values', () => {
+  const baseFree: AppCardInput = {
+    name: 'Musik Studio',
+    shortDescription: 'Aplikasi pemutar dan mixer audio ringan.',
+    fullDescription: 'Putar dan kelola daftar audio langsung di browser.',
+    category: 'Hiburan',
+    developer: 'Alief Production',
+    targetUrl: 'https://aliefstore.vercel.app',
+    iconPreset: 'music',
+    customIconUrl: '',
+    accentTone: 'coral',
+    version: '1.0.0',
+    platform: 'Web App',
+    rating: 5,
+    features: ['Audio jernih'],
+    pricingType: 'free',
+    priceLabel: 'Gratis',
+    paymentMethods: '',
+    paymentInstructions: '',
+    paymentContact: '',
+    isPublished: true,
+    isFeatured: false,
+  };
+
+  for (const preset of ['rocket', 'gamepad', 'music', 'camera', 'code', 'shopping', 'shield', 'sparkles', 'globe'] as const) {
+    const res = validateAppInput({ ...baseFree, iconPreset: preset });
+    assert.equal(res.valid, true, `Expected preset ${preset} to be valid`);
+  }
+
+  for (const tone of ['mint', 'peach', 'amber', 'rose', 'sky', 'coral'] as const) {
+    const res = validateAppInput({ ...baseFree, accentTone: tone });
+    assert.equal(res.valid, true, `Expected tone ${tone} to be valid`);
+  }
+
+  const invalidTone = validateAppInput({
+    ...baseFree,
+    iconPreset: 'invalid-icon' as AppCardInput['iconPreset'],
+    accentTone: 'neon-pink' as AppCardInput['accentTone'],
+  });
+  assert.equal(invalidTone.valid, false);
+  assert.ok(invalidTone.errors.iconPreset);
+  assert.ok(invalidTone.errors.accentTone);
+});
+
 test('validateAccessRequestInput validates buyer payment confirmation fields', () => {
   const invalid = validateAccessRequestInput({
     buyerName: '',
@@ -355,7 +400,7 @@ test('validateAppReviewInput enforces name, 1-5 integer star rating, and comment
 
 test('computeReviewStats calculates average rating, total visible count, and star distribution', () => {
   const emptyStats = computeReviewStats([], 4.8);
-  assert.equal(emptyStats.averageRating, 4.8);
+  assert.equal(emptyStats.averageRating, 0);
   assert.equal(emptyStats.totalReviews, 0);
   assert.equal(emptyStats.hasUserReviews, false);
 
@@ -402,4 +447,21 @@ test('computeReviewStats calculates average rating, total visible count, and sta
   assert.equal(stats.distribution[1].stars, 4);
   assert.equal(stats.distribution[1].count, 1);
   assert.equal(stats.distribution[1].percentage, 50);
+});
+
+test('formatFirebaseAuthError translates auth error codes accurately', () => {
+  assert.equal(
+    formatFirebaseAuthError({ code: 'auth/popup-closed-by-user' }),
+    null
+  );
+
+  const unauthDomain = formatFirebaseAuthError(
+    { code: 'auth/unauthorized-domain', message: 'Firebase: Error (auth/unauthorized-domain).' },
+    'alief-store.vercel.app'
+  );
+  assert.ok(unauthDomain?.includes('alief-store.vercel.app'));
+  assert.ok(unauthDomain?.includes('Authorized domains'));
+
+  const blocked = formatFirebaseAuthError({ code: 'auth/popup-blocked' });
+  assert.ok(blocked?.includes('diblokir'));
 });

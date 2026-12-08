@@ -59,6 +59,12 @@ const CARD_TONE_CLASS: Record<AccentTone, string> = {
   slate: 'clay-card-slate',
   ice: 'clay-card-ice',
   lavender: 'clay-card-lavender',
+  mint: 'clay-card-mint',
+  peach: 'clay-card-peach',
+  amber: 'clay-card-amber',
+  rose: 'clay-card-rose',
+  sky: 'clay-card-sky',
+  coral: 'clay-card-coral',
 };
 
 const PRICING_FILTER_OPTIONS: readonly { id: PricingFilter; label: string }[] = [
@@ -443,7 +449,13 @@ export function CatalogView({
                         }`}
                       >
                         <span className="inline-flex items-center gap-1">
-                          <Star className="w-3.5 h-3.5 fill-current text-[#d49617]" />
+                          <Star
+                            className={`w-3.5 h-3.5 ${
+                              reviewStats.hasUserReviews
+                                ? 'fill-current text-[#d49617]'
+                                : 'text-[#738a9c]'
+                            }`}
+                          />
                           <span>{reviewStats.averageRating.toFixed(1)}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 opacity-85">

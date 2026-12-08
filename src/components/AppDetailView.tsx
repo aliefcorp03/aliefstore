@@ -932,7 +932,7 @@ export function AppDetailView({
                 <p className="mt-1.5 text-xs font-semibold text-[#3a5266]">
                   {reviewStats.hasUserReviews
                     ? `Dari ${formatNumberId(reviewStats.totalReviews)} penilaian`
-                    : 'Skor awal pengembang'}
+                    : 'Belum ada penilaian'}
                 </p>
               </div>
 

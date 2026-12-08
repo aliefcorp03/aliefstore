@@ -305,9 +305,8 @@ export function computeReviewStats(
     })
   );
 
-  const safeFallback = Math.min(5, Math.max(1, Number(fallbackRating) || 4.8));
   const averageRating =
-    validCount > 0 ? Math.round((sum / validCount) * 10) / 10 : safeFallback;
+    validCount > 0 ? Math.round((sum / validCount) * 10) / 10 : 0;
 
   return {
     averageRating,
@@ -540,4 +539,51 @@ export function getTimeGreetingId(date: Date = new Date()): string {
   if (hour >= 11 && hour < 15) return 'Selamat Siang';
   if (hour >= 15 && hour < 18) return 'Selamat Sore';
   return 'Selamat Malam';
+}
+
+/**
+ * Translates Firebase Auth sign-in errors into clear, actionable Indonesian messages.
+ * Returns null for benign user cancellations (popup-closed-by-user / cancelled-popup-request).
+ */
+export function formatFirebaseAuthError(
+  err: unknown,
+  hostname = ''
+): string | null {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+      ? err.code
+      : '';
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (
+    combined.includes('popup-closed-by-user') ||
+    combined.includes('cancelled-popup-request')
+  ) {
+    return null;
+  }
+
+  if (combined.includes('unauthorized-domain')) {
+    const hostLabel = hostname ? ` (${hostname})` : '';
+    return `Domain situs ini${hostLabel} belum terdaftar di Firebase Authorized Domains. Tambahkan domain tersebut di Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+
+  if (combined.includes('popup-blocked')) {
+    return 'Pop-up login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu klik Masuk lagi.';
+  }
+
+  if (combined.includes('operation-not-allowed')) {
+    return 'Metode login Google belum diaktifkan di Firebase Console (Authentication → Sign-in method).';
+  }
+
+  if (combined.includes('network-request-failed')) {
+    return 'Koneksi internet bermasalah saat menghubungi Google Sign-In. Periksa jaringan Anda lalu coba lagi.';
+  }
+
+  if (combined.includes('internal-error') || combined.includes('web-storage-unsupported')) {
+    return 'Browser membatasi penyimpanan sesi login (third-party cookies / iframe). Buka situs di tab penuh atau izinkan cookies untuk login.';
+  }
+
+  const detailCode = code ? ` (${code})` : '';
+  return `Proses login Google gagal${detailCode}. Pastikan pop-up browser diizinkan dan domain sudah terdaftar di Firebase.`;
 }

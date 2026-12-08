@@ -1,10 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Briefcase,
+  Camera,
+  Code2,
   Compass,
+  Gamepad2,
+  Globe,
   Layers,
+  Music,
   Palette,
+  Rocket,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
   Wallet,
   Wrench,
 } from 'lucide-react';
@@ -30,34 +39,79 @@ const PRESET_FALLBACK_STYLE: Record<
   { bg: string; iconColor: string; Icon: typeof Briefcase }
 > = {
   productivity: {
-    bg: 'from-[#7eb5ba] to-[#568f96]',
+    bg: 'from-[#7eb5ba] to-[#4e878f]',
     iconColor: 'text-[#eef8f9]',
     Icon: Briefcase,
   },
   finance: {
-    bg: 'from-[#8a8eb8] to-[#636796]',
+    bg: 'from-[#8a8eb8] to-[#5e6291]',
     iconColor: 'text-[#f1f2fc]',
     Icon: Wallet,
   },
   creative: {
-    bg: 'from-[#9ac3d8] to-[#5d8fa9]',
+    bg: 'from-[#9ac3d8] to-[#5689a4]',
     iconColor: 'text-[#f2f9fc]',
     Icon: Palette,
   },
   education: {
-    bg: 'from-[#6da9b0] to-[#3f7a83]',
-    iconColor: 'text-[#eef8f9]',
+    bg: 'from-[#52b69a] to-[#2c7a7b]',
+    iconColor: 'text-[#eefaf7]',
     Icon: BookOpen,
   },
   utility: {
-    bg: 'from-[#7b93a8] to-[#4e677d]',
+    bg: 'from-[#728fa8] to-[#425c73]',
     iconColor: 'text-[#f0f5f9]',
     Icon: Wrench,
   },
   entertainment: {
-    bg: 'from-[#7f8db5] to-[#52608a]',
+    bg: 'from-[#7e8ac4] to-[#4b5691]',
     iconColor: 'text-[#f1f4fc]',
     Icon: Compass,
+  },
+  rocket: {
+    bg: 'from-[#f07b67] to-[#c44536]',
+    iconColor: 'text-[#fff5f2]',
+    Icon: Rocket,
+  },
+  gamepad: {
+    bg: 'from-[#8b6ee0] to-[#573bad]',
+    iconColor: 'text-[#f5f2ff]',
+    Icon: Gamepad2,
+  },
+  music: {
+    bg: 'from-[#e56b9c] to-[#ab3568]',
+    iconColor: 'text-[#fff2f8]',
+    Icon: Music,
+  },
+  camera: {
+    bg: 'from-[#4db6d6] to-[#237496]',
+    iconColor: 'text-[#eefaff]',
+    Icon: Camera,
+  },
+  code: {
+    bg: 'from-[#36988e] to-[#1b5e5a]',
+    iconColor: 'text-[#ebfbf8]',
+    Icon: Code2,
+  },
+  shopping: {
+    bg: 'from-[#e3a243] to-[#b57118]',
+    iconColor: 'text-[#fff9ec]',
+    Icon: ShoppingBag,
+  },
+  shield: {
+    bg: 'from-[#4d79b3] to-[#284b7a]',
+    iconColor: 'text-[#eef5ff]',
+    Icon: ShieldCheck,
+  },
+  sparkles: {
+    bg: 'from-[#a66fd8] to-[#5c48b5]',
+    iconColor: 'text-[#faf2ff]',
+    Icon: Sparkles,
+  },
+  globe: {
+    bg: 'from-[#4fa3db] to-[#2469a3]',
+    iconColor: 'text-[#eef7ff]',
+    Icon: Globe,
   },
   custom: {
     bg: 'from-[#7896a8] to-[#49677a]',
@@ -86,6 +140,10 @@ export function AppArtwork({
   className = '',
 }: AppArtworkProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [iconPreset, customIconUrl]);
 
   const resolvedSrc =
     iconPreset === 'custom' && customIconUrl?.trim()

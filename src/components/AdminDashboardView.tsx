@@ -19,6 +19,7 @@ import {
   Menu,
   MessageSquare,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -75,6 +76,11 @@ interface AdminDashboardViewProps {
   }) => Promise<string>;
   onRevokeGrant: (grantId: string) => Promise<void>;
   onSeedStarterApps: () => Promise<void>;
+  onResetAllStats: () => Promise<{
+    resetAppsCount: number;
+    deletedReviewsCount: number;
+    deletedLogsCount: number;
+  }>;
   onToggleReviewVisibility: (reviewId: string, nextVisible: boolean) => Promise<void>;
   onDeleteReview: (reviewId: string) => Promise<void>;
   onOpenMobileMenu: () => void;
@@ -114,6 +120,7 @@ export function AdminDashboardView({
   onGrantManualAccess,
   onRevokeGrant,
   onSeedStarterApps,
+  onResetAllStats,
   onToggleReviewVisibility,
   onDeleteReview,
   onOpenMobileMenu,
@@ -123,6 +130,8 @@ export function AdminDashboardView({
   const [editingApp, setEditingApp] = useState<AppCard | null>(null);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resettingStats, setResettingStats] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [visitorFilterAppId, setVisitorFilterAppId] = useState<string>('ALL');
   const [visitorSearch, setVisitorSearch] = useState('');
@@ -248,6 +257,20 @@ export function AdminDashboardView({
       setActionNotice('6 aplikasi bawaan berhasil disimpan ke Firestore.');
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleConfirmResetAll = async () => {
+    setResettingStats(true);
+    setActionNotice(null);
+    try {
+      const result = await onResetAllStats();
+      setConfirmResetOpen(false);
+      setActionNotice(
+        `Reset selesai! ${result.resetAppsCount} aplikasi di-reset ke 0× dibuka, ${result.deletedReviewsCount} ulasan/bintang & ${result.deletedLogsCount} log akses dihapus.`
+      );
+    } finally {
+      setResettingStats(false);
     }
   };
 
@@ -472,7 +495,7 @@ export function AdminDashboardView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {usingStarterFallback && (
             <button
               type="button"
@@ -486,6 +509,15 @@ export function AdminDashboardView({
           )}
           <button
             type="button"
+            disabled={resettingStats}
+            onClick={() => setConfirmResetOpen((prev) => !prev)}
+            className="clay-panel px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-[#8c1f1f] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap hover:brightness-105 disabled:opacity-60"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Semua ke 0</span>
+          </button>
+          <button
+            type="button"
             onClick={handleOpenCreate}
             className="clay-btn-teal px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
@@ -494,6 +526,36 @@ export function AdminDashboardView({
           </button>
         </div>
       </header>
+
+      {confirmResetOpen && (
+        <div
+          role="alertdialog"
+          aria-label="Konfirmasi reset semua statistik dan ulasan"
+          className="rounded-2xl bg-[#f5e3e3] border border-[#b93838]/35 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-[#5c1515]"
+        >
+          <p className="font-semibold">
+            Yakin reset semua <strong>total dibuka, pengguna unik, penilaian bintang, komentar/ulasan, dan log akses</strong> kembali ke 0 / kosong?
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={resettingStats}
+              onClick={() => void handleConfirmResetAll()}
+              className="px-4 py-2 rounded-xl bg-[#a82727] hover:bg-[#8e1f1f] text-white text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {resettingStats ? 'Mereset...' : 'Ya, Reset Semua ke 0'}
+            </button>
+            <button
+              type="button"
+              disabled={resettingStats}
+              onClick={() => setConfirmResetOpen(false)}
+              className="px-3.5 py-2 rounded-xl bg-white/75 text-[#1b3042] text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
 
       {actionNotice && (
         <div
