@@ -68,15 +68,9 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* 3D Sculpted Avatar & Greeting (Matching Image 1 Sidebar Header) */}
+        {/* 3D Sculpted Avatar & Greeting */}
         <div className="flex flex-col items-center text-center pt-1 pb-6">
-          <button
-            type="button"
-            onClick={onReturnWelcome}
-            aria-label="Ubah nama pengunjung atau kembali ke layar sambutan"
-            title="Kembali ke layar sambutan atau ubah nama"
-            className="group relative w-[86px] h-[86px] rounded-full p-1 bg-gradient-to-b from-[#6a889e] to-[#284056] shadow-[0_12px_24px_rgba(8,16,24,0.48),inset_0_1.5px_1px_rgba(255,255,255,0.35)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ebfc3]"
-          >
+          <div className="relative w-[86px] h-[86px] rounded-full p-1 bg-gradient-to-b from-[#6a889e] to-[#284056] shadow-[0_12px_24px_rgba(8,16,24,0.48),inset_0_1.5px_1px_rgba(255,255,255,0.35)]">
             <div className="w-full h-full rounded-full overflow-hidden bg-[#2c4257] flex items-center justify-center">
               {!avatarFailed ? (
                 <img
@@ -84,15 +78,15 @@ export function Sidebar({
                   alt="Avatar pengguna"
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarFailed(true)}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                  className="w-full h-full object-cover"
                 />
               ) : (
                 <User className="w-9 h-9 text-[#c4d8e5]" />
               )}
             </div>
-          </button>
+          </div>
 
-          <p className="mt-3.5 font-display text-[19px] font-bold tracking-tight text-white max-w-[190px] truncate">
+          <p className="mt-3.5 font-display text-[18px] font-bold tracking-tight text-white max-w-[200px] leading-snug break-words">
             Halo, {visitorName}!
           </p>
           <p className="mt-0.5 text-xs text-[#95b1c5]">

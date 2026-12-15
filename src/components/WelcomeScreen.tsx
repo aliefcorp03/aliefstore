@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Crown, User } from 'lucide-react';
+import { ArrowRight, Crown, ShieldCheck, User } from 'lucide-react';
 import { GENERATED_ASSETS } from '../data/starterApps';
+import { validateVisitorDisplayName } from '../utils/analytics';
 
 interface WelcomeScreenProps {
   initialName: string;
@@ -12,16 +13,21 @@ interface WelcomeScreenProps {
 
 const GREETING_LINES = [
   'Halo! Selamat datang di ALIEF STORE',
-  'Senang bertemu kamu',
+  'Tulis nama Anda sebelum masuk',
   'Siap jelajahi aplikasi?',
 ] as const;
 
 export function WelcomeScreen({
   initialName,
   onEnterCatalog,
+  onEnterAdmin,
 }: WelcomeScreenProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [waveImgFailed, setWaveImgFailed] = useState(false);
+  const [nameInput, setNameInput] = useState(() =>
+    validateVisitorDisplayName(initialName).valid ? initialName.trim() : ''
+  );
+  const [nameError, setNameError] = useState<string | null>(null);
 
   // Start waving immediately on arrival to warmly greet the guest
   const [isWaving, setIsWaving] = useState(true);
@@ -59,8 +65,20 @@ export function WelcomeScreen({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = initialName.trim().slice(0, 60) || 'Pengunjung';
-    onEnterCatalog(cleaned);
+    const check = validateVisitorDisplayName(nameInput);
+    if (!check.valid) {
+      setNameError(
+        check.error ?? 'Masukkan nama Anda (bukan hanya inisial).'
+      );
+      return;
+    }
+    setNameError(null);
+    onEnterCatalog(check.cleaned);
+  };
+
+  const handleAdminClick = () => {
+    const check = validateVisitorDisplayName(nameInput);
+    onEnterAdmin(check.valid ? check.cleaned : '');
   };
 
   const bothFailed = heroImgFailed && waveImgFailed;
@@ -82,9 +100,9 @@ export function WelcomeScreen({
       />
 
       <main className="relative z-10 w-full max-w-[440px]">
-        <div className="welcome-card-shell animate-welcome-enter rounded-[38px] px-7 pt-8 pb-8 overflow-hidden text-center">
+        <div className="welcome-card-shell animate-welcome-enter rounded-[38px] px-7 pt-7 pb-7 overflow-hidden text-center">
           {/* Crown emblem */}
-          <div className="inline-flex items-center justify-center mb-3">
+          <div className="inline-flex items-center justify-center mb-2.5">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-[#304963] to-[#1e3144] flex items-center justify-center shadow-[0_10px_20px_-6px_rgba(16,30,44,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.28)]">
               <Crown className="w-6 h-6 text-[#cde3ed] fill-[#cde3ed]/20" />
             </div>
@@ -110,7 +128,7 @@ export function WelcomeScreen({
               setIsWaving((prev) => !prev);
               setGreetingIndex((idx) => (idx + 1) % GREETING_LINES.length);
             }}
-            className="relative mt-5 flex flex-col items-center justify-center select-none"
+            className="relative mt-4 flex flex-col items-center justify-center select-none"
           >
             {/* Friendly greeting speech bubble */}
             <div className="h-8 mb-1 flex items-center justify-center">
@@ -127,7 +145,7 @@ export function WelcomeScreen({
             </div>
 
             {/* True transparent PNG dual-pose character transition — zero box, zero sway */}
-            <div className="relative w-[300px] sm:w-[340px] h-[225px] sm:h-[250px] flex items-end justify-center">
+            <div className="relative w-[260px] sm:w-[300px] h-[195px] sm:h-[215px] flex items-end justify-center">
               {!bothFailed ? (
                 <>
                   {/* Pose 1: Relaxed friendly smile (transparent PNG) */}
@@ -164,8 +182,41 @@ export function WelcomeScreen({
             </div>
           </div>
 
-          {/* Primary Masuk Button */}
-          <form onSubmit={handleSubmit} className="mt-4">
+          {/* Name Entry + Primary Masuk Button */}
+          <form onSubmit={handleSubmit} className="mt-3 space-y-3 text-left" noValidate>
+            <div>
+              <label
+                htmlFor="welcome-visitor-name"
+                className="block text-xs font-bold text-[#1d3448] mb-1.5 pl-1"
+              >
+                Nama Anda
+              </label>
+              <div className="clay-input flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-[#3a7b8b]">
+                <User className="w-4 h-4 text-[#3b566b] shrink-0" aria-hidden="true" />
+                <input
+                  id="welcome-visitor-name"
+                  type="text"
+                  maxLength={60}
+                  autoComplete="name"
+                  value={nameInput}
+                  onChange={(e) => {
+                    setNameInput(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  placeholder="Contoh: Alief Neutron"
+                  className="w-full bg-transparent text-sm font-semibold text-[#132636] placeholder:text-[#4e677b] focus:outline-none"
+                />
+              </div>
+              {nameError && (
+                <p
+                  role="alert"
+                  className="mt-1.5 text-xs font-semibold text-[#9a2222] pl-1"
+                >
+                  {nameError}
+                </p>
+              )}
+            </div>
+
             <button
               type="submit"
               onMouseEnter={() => setIsButtonHovered(true)}
@@ -176,6 +227,15 @@ export function WelcomeScreen({
               <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1" />
             </button>
           </form>
+
+          <button
+            type="button"
+            onClick={handleAdminClick}
+            className="mt-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#2d4e66] hover:text-[#142a3b] underline underline-offset-2 cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Masuk sebagai Admin</span>
+          </button>
         </div>
       </main>
     </div>

@@ -5,8 +5,10 @@ import {
   computeDailyOpenSeries,
   computeReviewStats,
   computeTopAppShares,
+  deriveFallbackLocationLabel,
   filterApps,
   formatFirebaseAuthError,
+  formatLocationFromGeoResponse,
   generateAccessCode,
   hasUnlockedAppAccess,
   normalizeAppId,
@@ -14,6 +16,7 @@ import {
   validateAccessRequestInput,
   validateAppInput,
   validateAppReviewInput,
+  validateVisitorDisplayName,
 } from './analytics';
 import type { AccessLogEntry, AppCard, AppCardInput, AppReview } from '../types/app';
 
@@ -464,4 +467,62 @@ test('formatFirebaseAuthError translates auth error codes accurately', () => {
 
   const blocked = formatFirebaseAuthError({ code: 'auth/popup-blocked' });
   assert.ok(blocked?.includes('diblokir'));
+});
+
+test('validateVisitorDisplayName rejects empty, initials-only, and generic placeholders, and accepts full names', () => {
+  assert.equal(validateVisitorDisplayName('').valid, false);
+  assert.equal(validateVisitorDisplayName('A').valid, false);
+  assert.equal(validateVisitorDisplayName('A.').valid, false);
+  assert.equal(validateVisitorDisplayName('A. B.').valid, false);
+  assert.equal(validateVisitorDisplayName('Pengunjung').valid, false);
+  assert.equal(validateVisitorDisplayName('Guest').valid, false);
+
+  const okShort = validateVisitorDisplayName('Adi');
+  assert.equal(okShort.valid, true);
+  assert.equal(okShort.cleaned, 'Adi');
+
+  const okFull = validateVisitorDisplayName('  Budi   Santoso  ');
+  assert.equal(okFull.valid, true);
+  assert.equal(okFull.cleaned, 'Budi Santoso');
+});
+
+test('formatLocationFromGeoResponse and deriveFallbackLocationLabel format coarse locations safely', () => {
+  assert.equal(
+    formatLocationFromGeoResponse({
+      city: 'Bandung',
+      region: 'Jawa Barat',
+      country: 'Indonesia',
+    }),
+    'Bandung, Jawa Barat, Indonesia'
+  );
+
+  // Deduplicates city === region (e.g., Jakarta / Singapore)
+  assert.equal(
+    formatLocationFromGeoResponse({
+      city: 'Jakarta',
+      region: 'Jakarta',
+      country_name: 'Indonesia',
+    }),
+    'Jakarta, Indonesia'
+  );
+
+  assert.equal(formatLocationFromGeoResponse(null), '');
+  assert.equal(deriveFallbackLocationLabel('Asia/Jakarta'), 'Wilayah WIB (Asia/Jakarta)');
+  assert.equal(deriveFallbackLocationLabel('Asia/Makassar'), 'Wilayah WITA (Asia/Makassar)');
+  assert.equal(deriveFallbackLocationLabel('Asia/Jayapura'), 'Wilayah WIT (Asia/Jayapura)');
+  assert.equal(deriveFallbackLocationLabel('Asia/Singapore'), 'Zona Asia/Singapore');
+
+  const summaries = summarizeVisitors([
+    {
+      id: 'l1',
+      appId: 'catatan-pintar',
+      appName: 'Catatan Pintar',
+      visitorId: 'vis-1',
+      visitorName: 'Rina',
+      deviceLabel: 'Chrome · Desktop',
+      locationLabel: 'Surabaya, Jawa Timur, Indonesia',
+      openedAtMs: 1700001000000,
+    },
+  ]);
+  assert.equal(summaries[0].locationLabel, 'Surabaya, Jawa Timur, Indonesia');
 });

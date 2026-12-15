@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Activity,
   AppWindow,
+  ArrowLeft,
   BarChart3,
   Check,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  MapPin,
   Menu,
   MessageSquare,
   Plus,
@@ -33,6 +35,8 @@ import { ADMIN_EMAIL } from '../firebase';
 import type {
   AccessLogEntry,
   AccessRequest,
+  ActivityEventType,
+  ActivityLogEntry,
   AppCard,
   AppCardInput,
   AppReview,
@@ -57,6 +61,7 @@ interface AdminDashboardViewProps {
   usingStarterFallback: boolean;
   apps: AppCard[];
   accessLogs: AccessLogEntry[];
+  activityLogs: ActivityLogEntry[];
   accessRequests: AccessRequest[];
   paidGrants: PaidGrant[];
   reviews: AppReview[];
@@ -84,6 +89,8 @@ interface AdminDashboardViewProps {
   onToggleReviewVisibility: (reviewId: string, nextVisible: boolean) => Promise<void>;
   onDeleteReview: (reviewId: string) => Promise<void>;
   onOpenMobileMenu: () => void;
+  onBackFromAuth?: () => void;
+  backFromAuthLabel?: string;
 }
 
 type AdminTab = 'overview' | 'apps' | 'payments' | 'reviews' | 'visitors';
@@ -106,6 +113,7 @@ export function AdminDashboardView({
   usingStarterFallback,
   apps,
   accessLogs,
+  activityLogs,
   accessRequests,
   paidGrants,
   reviews,
@@ -124,6 +132,8 @@ export function AdminDashboardView({
   onToggleReviewVisibility,
   onDeleteReview,
   onOpenMobileMenu,
+  onBackFromAuth,
+  backFromAuthLabel = 'Kembali',
 }: AdminDashboardViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [modalOpen, setModalOpen] = useState(false);
@@ -134,6 +144,7 @@ export function AdminDashboardView({
   const [resettingStats, setResettingStats] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [visitorFilterAppId, setVisitorFilterAppId] = useState<string>('ALL');
+  const [activityEventFilter, setActivityEventFilter] = useState<'ALL' | ActivityEventType>('ALL');
   const [visitorSearch, setVisitorSearch] = useState('');
   const [reviewFilterAppId, setReviewFilterAppId] = useState<string>('ALL');
   const [reviewSearch, setReviewSearch] = useState('');
@@ -199,7 +210,8 @@ export function AdminDashboardView({
       return (
         log.visitorName.toLowerCase().includes(q) ||
         log.appName.toLowerCase().includes(q) ||
-        log.deviceLabel.toLowerCase().includes(q)
+        log.deviceLabel.toLowerCase().includes(q) ||
+        (log.locationLabel ?? '').toLowerCase().includes(q)
       );
     });
   }, [accessLogs, visitorFilterAppId, visitorSearch]);
@@ -208,6 +220,34 @@ export function AdminDashboardView({
     () => summarizeVisitors(filteredLogs),
     [filteredLogs]
   );
+
+  const filteredActivityLogs = useMemo(() => {
+    const q = visitorSearch.trim().toLowerCase();
+    const selectedAppName =
+      visitorFilterAppId === 'ALL'
+        ? null
+        : apps.find((a) => a.id === visitorFilterAppId)?.name ?? null;
+    return activityLogs.filter((entry) => {
+      if (
+        activityEventFilter !== 'ALL' &&
+        entry.eventType !== activityEventFilter
+      ) {
+        return false;
+      }
+      if (selectedAppName && entry.targetName !== selectedAppName) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        entry.actorName.toLowerCase().includes(q) ||
+        entry.actorIdentifier.toLowerCase().includes(q) ||
+        entry.actionSummary.toLowerCase().includes(q) ||
+        entry.targetName.toLowerCase().includes(q) ||
+        entry.deviceLabel.toLowerCase().includes(q) ||
+        (entry.locationLabel ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [activityLogs, activityEventFilter, visitorFilterAppId, visitorSearch, apps]);
 
   const filteredReviews = useMemo(() => {
     const q = reviewSearch.trim().toLowerCase();
@@ -390,79 +430,85 @@ export function AdminDashboardView({
     }
   };
 
-  // Unauthenticated or Non-Admin Gate
+  // Unauthenticated or Non-Admin Gate (standalone auth view without sidebar)
   if (!isAdminAuthorized) {
     return (
-      <div className="flex-1 min-w-0 flex flex-col gap-5">
-        <header className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Buka menu navigasi"
-            className="lg:hidden clay-panel w-10 h-10 rounded-2xl flex items-center justify-center text-[#1a3044] cursor-pointer"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-tight text-[#1a2e40]">
-            Masuk Dashboard Admin
-          </h1>
-        </header>
-
-        <section className="clay-panel rounded-[28px] p-7 sm:p-10 max-w-xl mx-auto w-full text-center mt-4">
-          <div className="w-16 h-16 rounded-[22px] bg-[#24384e] text-[#cfe4ee] flex items-center justify-center mx-auto mb-5 shadow-[0_12px_22px_-6px_rgba(18,34,50,0.45)]">
-            {currentUserEmail ? (
-              <ShieldAlert className="w-8 h-8 text-[#f2c97d]" />
-            ) : (
-              <ShieldCheck className="w-8 h-8" />
-            )}
-          </div>
-
-          <h2 className="font-display text-2xl font-bold text-[#142636]">
-            {currentUserEmail
-              ? 'Akun Bukan Admin Terdaftar'
-              : 'Otentikasi Administrator'}
-          </h2>
-
-          <p className="mt-2.5 text-sm text-[#354d61] leading-relaxed max-w-md mx-auto">
-            {currentUserEmail
-              ? `Kamu masuk sebagai ${currentUserEmail}. Hak akses penuh untuk mengelola kartu aplikasi dan melihat log pengunjung hanya tersedia untuk admin (${ADMIN_EMAIL}).`
-              : 'Masuk dengan akun Google Admin untuk mengelola daftar kartu aplikasi (tambah, ubah, hapus) dan memantau siapa saja yang membuka aplikasi beserta jumlahnya secara real-time.'}
-          </p>
-
-          {authError && (
-            <div
-              role="alert"
-              className="mt-4 rounded-xl bg-[#b93838]/15 border border-[#b93838]/30 px-4 py-3 text-xs font-semibold text-[#7c1919]"
-            >
-              {authError}
-            </div>
-          )}
-
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              type="button"
-              disabled={authLoading}
-              onClick={() => void onSignInGoogle()}
-              className="clay-btn-teal px-6 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>
-                {authLoading ? 'Memeriksa sesi...' : 'Masuk dengan Google Admin'}
-              </span>
-            </button>
-
-            {currentUserEmail && (
+      <div className="flex-1 min-w-0 flex flex-col justify-center py-6 px-2 sm:px-6">
+        <div className="max-w-xl mx-auto w-full space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            {onBackFromAuth ? (
               <button
                 type="button"
-                onClick={() => void onSignOut()}
-                className="px-5 py-3 rounded-full bg-[#24384e]/12 hover:bg-[#24384e]/20 text-sm font-semibold text-[#192e40] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                onClick={onBackFromAuth}
+                className="clay-panel px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-[#1a3044] inline-flex items-center gap-2 cursor-pointer hover:brightness-105"
               >
-                <LogOut className="w-4 h-4" />
-                <span>Ganti Akun</span>
+                <ArrowLeft className="w-4 h-4" />
+                <span>{backFromAuthLabel}</span>
               </button>
+            ) : (
+              <span />
             )}
+            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#1a2e40]">
+              Masuk Dashboard Admin
+            </h1>
           </div>
-        </section>
+
+          <section className="clay-panel rounded-[28px] p-7 sm:p-10 w-full text-center">
+            <div className="w-16 h-16 rounded-[22px] bg-[#24384e] text-[#cfe4ee] flex items-center justify-center mx-auto mb-5 shadow-[0_12px_22px_-6px_rgba(18,34,50,0.45)]">
+              {currentUserEmail ? (
+                <ShieldAlert className="w-8 h-8 text-[#f2c97d]" />
+              ) : (
+                <ShieldCheck className="w-8 h-8" />
+              )}
+            </div>
+
+            <h2 className="font-display text-2xl font-bold text-[#142636]">
+              {currentUserEmail
+                ? 'Akun Bukan Admin Terdaftar'
+                : 'Otentikasi Administrator'}
+            </h2>
+
+            <p className="mt-2.5 text-sm text-[#354d61] leading-relaxed max-w-md mx-auto">
+              {currentUserEmail
+                ? `Kamu masuk sebagai ${currentUserEmail}. Hak akses penuh untuk mengelola kartu aplikasi dan melihat log pengunjung hanya tersedia untuk admin (${ADMIN_EMAIL}).`
+                : 'Masuk dengan akun Google Admin untuk mengelola daftar kartu aplikasi (tambah, ubah, hapus) dan memantau siapa saja yang membuka aplikasi beserta jumlahnya secara real-time.'}
+            </p>
+
+            {authError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl bg-[#b93838]/15 border border-[#b93838]/30 px-4 py-3 text-xs font-semibold text-[#7c1919]"
+              >
+                {authError}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={() => void onSignInGoogle()}
+                className="clay-btn-teal px-6 py-3 rounded-full text-sm font-semibold inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>
+                  {authLoading ? 'Memeriksa sesi...' : 'Masuk dengan Google Admin'}
+                </span>
+              </button>
+
+              {currentUserEmail && (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="px-5 py-3 rounded-full bg-[#24384e]/12 hover:bg-[#24384e]/20 text-sm font-semibold text-[#192e40] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Ganti Akun</span>
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
     );
   }
@@ -598,7 +644,7 @@ export function AdminDashboardView({
             },
             {
               id: 'visitors',
-              label: `Pengunjung & Log Akses (${accessLogs.length})`,
+              label: `Log Masuk & Aktivitas (${Math.max(activityLogs.length, accessLogs.length)})`,
               Icon: Users,
             },
           ] as const
@@ -1433,71 +1479,187 @@ export function AdminDashboardView({
         </div>
       )}
 
-      {/* TAB 3: Visitor Access Analytics ("Siapa yang akses & buka aplikasi tertentu berapa jumlahnya") */}
+      {/* TAB 3: Entry, Admin Management & Visitor Access Logs */}
       {activeTab === 'visitors' && (
         <div className="space-y-5">
           {/* Filters */}
-          <div className="clay-panel rounded-[22px] p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="clay-panel rounded-[22px] p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <div className="clay-input flex-1 flex items-center gap-2 rounded-xl px-3.5 py-2">
               <Search className="w-4 h-4 text-[#435b6f] shrink-0" />
               <label htmlFor="admin-visitor-search" className="sr-only">
-                Cari nama pengunjung atau aplikasi
+                Cari nama, lokasi, aktivitas, aplikasi, atau perangkat
               </label>
               <input
                 id="admin-visitor-search"
                 type="search"
                 value={visitorSearch}
                 onChange={(e) => setVisitorSearch(e.target.value)}
-                placeholder="Cari nama pengunjung, aplikasi, atau perangkat..."
+                placeholder="Cari nama, lokasi (kota/negara), aktivitas, atau perangkat..."
                 className="w-full bg-transparent text-sm text-[#152736] placeholder:text-[#52697d] focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <label
-                htmlFor="filter-by-app"
-                className="text-xs font-bold text-[#243a4d] whitespace-nowrap"
-              >
-                Filter Aplikasi:
-              </label>
-              <select
-                id="filter-by-app"
-                value={visitorFilterAppId}
-                onChange={(e) => setVisitorFilterAppId(e.target.value)}
-                className="clay-input rounded-xl px-3 py-2 text-xs font-semibold text-[#152736] focus:outline-none"
-              >
-                <option value="ALL">Semua Aplikasi</option>
-                {apps.map((app) => (
-                  <option key={app.id} value={app.id}>
-                    {app.name} ({app.openCount}×)
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="filter-activity-event"
+                  className="text-xs font-bold text-[#243a4d] whitespace-nowrap"
+                >
+                  Jenis:
+                </label>
+                <select
+                  id="filter-activity-event"
+                  value={activityEventFilter}
+                  onChange={(e) =>
+                    setActivityEventFilter(
+                      e.target.value as 'ALL' | ActivityEventType
+                    )
+                  }
+                  className="clay-input rounded-xl px-3 py-2 text-xs font-semibold text-[#152736] focus:outline-none"
+                >
+                  <option value="ALL">Semua Aktivitas</option>
+                  <option value="enter_app">Masuk Aplikasi</option>
+                  <option value="open_app">Buka Kartu</option>
+                  <option value="admin_login">Login Admin</option>
+                  <option value="admin_manage">Kelola Admin</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="filter-by-app"
+                  className="text-xs font-bold text-[#243a4d] whitespace-nowrap"
+                >
+                  Aplikasi:
+                </label>
+                <select
+                  id="filter-by-app"
+                  value={visitorFilterAppId}
+                  onChange={(e) => setVisitorFilterAppId(e.target.value)}
+                  className="clay-input rounded-xl px-3 py-2 text-xs font-semibold text-[#152736] focus:outline-none"
+                >
+                  <option value="ALL">Semua Aplikasi</option>
+                  {apps.map((app) => (
+                    <option key={app.id} value={app.id}>
+                      {app.name} ({app.openCount}×)
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
-          {/* Per-Visitor Breakdown Table */}
+          {/* Unified Entry & Admin Management Audit Log */}
           <section className="clay-panel rounded-[26px] p-5 sm:p-6">
-            <h2 className="font-display text-lg font-bold text-[#152736]">
-              Rekap Pengunjung (Siapa yang Akses & Jumlah Buka per Aplikasi)
-            </h2>
-            <p className="text-xs text-[#3b5266] mt-0.5 mb-4">
-              Menampilkan setiap pengguna yang pernah membuka aplikasi beserta rincian jumlah bukanya.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#152736]">
+                  Log Masuk &amp; Pengelolaan Aplikasi ({filteredActivityLogs.length})
+                </h2>
+                <p className="text-xs text-[#3b5266] mt-0.5">
+                  Menampilkan nama, lokasi asal, dan aktivitas setiap orang yang masuk ke Alief Store maupun Admin yang mengelola aplikasi secara real-time.
+                </p>
+              </div>
+            </div>
 
-            {filteredVisitorSummaries.length === 0 ? (
+            {filteredActivityLogs.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#3c5468]">
-                Belum ada log akses yang cocok dengan filter saat ini.
+                Belum ada catatan masuk atau aktivitas pengelolaan yang cocok dengan filter saat ini.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#1c3245]/14 text-xs font-bold text-[#324a5e]">
-                      <th className="py-3 pr-4">Pengunjung</th>
+                      <th className="py-3 pr-4">Waktu</th>
+                      <th className="py-3 px-3">Nama &amp; Peran</th>
+                      <th className="py-3 px-3">Aktivitas / Pengelolaan</th>
+                      <th className="py-3 px-3">Lokasi</th>
+                      <th className="py-3 pl-3 text-right">Perangkat</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1c3245]/10 text-sm">
+                    {filteredActivityLogs.slice(0, 100).map((entry) => {
+                      const isAdminEntry = entry.actorRole === 'admin';
+                      const eventBadge =
+                        entry.eventType === 'admin_manage'
+                          ? 'Kelola Aplikasi'
+                          : entry.eventType === 'admin_login'
+                          ? 'Login Admin'
+                          : entry.eventType === 'open_app'
+                          ? 'Buka Aplikasi'
+                          : 'Masuk Katalog';
+                      return (
+                        <tr key={entry.id} className="hover:bg-white/15">
+                          <td className="py-3.5 pr-4 font-mono-num text-xs text-[#2e475c] whitespace-nowrap">
+                            {formatDateTimeId(entry.createdAtMs)}
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-[#142534]">
+                                {entry.actorName}
+                              </span>
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
+                                  isAdminEntry
+                                    ? 'bg-[#24384e] text-[#f7dca1]'
+                                    : 'bg-[#185a4a]/16 text-[#114237]'
+                                }`}
+                              >
+                                {isAdminEntry ? 'Admin' : 'Pengunjung'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-mono text-[#445c70]">
+                              {entry.actorIdentifier}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-3 text-xs sm:text-sm text-[#1a3446]">
+                            <span className="inline-block mr-2 px-2 py-0.5 rounded-md bg-white/55 text-[#224257] text-[10.5px] font-bold">
+                              {eventBadge}
+                            </span>
+                            <span className="font-semibold">{entry.actionSummary}</span>
+                          </td>
+                          <td className="py-3.5 px-3 text-xs text-[#244358] whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-[#2c6b7a] shrink-0" aria-hidden="true" />
+                              <span>{entry.locationLabel || 'Belum tercatat'}</span>
+                            </span>
+                          </td>
+                          <td className="py-3.5 pl-3 text-right text-xs text-[#3b5266] whitespace-nowrap">
+                            {entry.deviceLabel}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Per-Visitor Breakdown Table */}
+          <section className="clay-panel rounded-[26px] p-5 sm:p-6">
+            <h2 className="font-display text-lg font-bold text-[#152736]">
+              Rekap Pengunjung (Siapa yang Akses &amp; Jumlah Buka per Aplikasi)
+            </h2>
+            <p className="text-xs text-[#3b5266] mt-0.5 mb-4">
+              Menampilkan nama dan lokasi setiap pengguna yang pernah membuka aplikasi beserta rincian jumlah bukanya.
+            </p>
+
+            {filteredVisitorSummaries.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#3c5468]">
+                Belum ada log pembukaan aplikasi yang cocok dengan filter saat ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#1c3245]/14 text-xs font-bold text-[#324a5e]">
+                      <th className="py-3 pr-4">Nama Pengunjung</th>
+                      <th className="py-3 px-3">Lokasi</th>
                       <th className="py-3 px-3">Perangkat</th>
                       <th className="py-3 px-3 text-right">Total Buka</th>
-                      <th className="py-3 px-3">Aplikasi Dibuka & Jumlah</th>
+                      <th className="py-3 px-3">Aplikasi Dibuka &amp; Jumlah</th>
                       <th className="py-3 pl-3 text-right">Terakhir Aktif</th>
                     </tr>
                   </thead>
@@ -1509,6 +1671,12 @@ export function AdminDashboardView({
                           <p className="text-[11px] font-mono text-[#445c70]">
                             ID: {visitor.visitorId}
                           </p>
+                        </td>
+                        <td className="py-3.5 px-3 text-xs font-medium text-[#244358] whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#2c6b7a] shrink-0" aria-hidden="true" />
+                            <span>{visitor.locationLabel || 'Belum tercatat'}</span>
+                          </span>
                         </td>
                         <td className="py-3.5 px-3 text-xs font-medium text-[#2c4457] whitespace-nowrap">
                           {visitor.deviceLabel}
@@ -1535,7 +1703,7 @@ export function AdminDashboardView({
           {/* Real-Time Chronological Feed */}
           <section className="clay-panel rounded-[26px] p-5 sm:p-6">
             <h2 className="font-display text-lg font-bold text-[#152736] mb-4">
-              Log Akses Real-Time Terbaru
+              Log Pembukaan Aplikasi Real-Time Terbaru
             </h2>
 
             {filteredLogs.length === 0 ? (
@@ -1548,8 +1716,9 @@ export function AdminDashboardView({
                   <thead>
                     <tr className="border-b border-[#1c3245]/14 text-xs font-bold text-[#324a5e]">
                       <th className="py-2.5 pr-4">Waktu</th>
-                      <th className="py-2.5 px-3">Pengunjung</th>
+                      <th className="py-2.5 px-3">Nama Pengunjung</th>
                       <th className="py-2.5 px-3">Aplikasi Dibuka</th>
+                      <th className="py-2.5 px-3">Lokasi</th>
                       <th className="py-2.5 pl-3 text-right">Perangkat</th>
                     </tr>
                   </thead>
@@ -1564,6 +1733,9 @@ export function AdminDashboardView({
                         </td>
                         <td className="py-3 px-3 font-semibold text-[#1c4b5c] whitespace-nowrap">
                           {log.appName}
+                        </td>
+                        <td className="py-3 px-3 text-xs text-[#244358] whitespace-nowrap">
+                          {log.locationLabel || 'Belum tercatat'}
                         </td>
                         <td className="py-3 pl-3 text-right text-xs text-[#3b5266] whitespace-nowrap">
                           {log.deviceLabel}

@@ -8,6 +8,7 @@ import {
   deleteAppCardInFirestore,
   deleteAppReviewInFirestore,
   grantManualPaidAccessInFirestore,
+  recordActivityLogInFirestore,
   recordAppOpenInFirestore,
   rejectAccessRequestInFirestore,
   resetAllCatalogMetricsInFirestore,
@@ -17,6 +18,7 @@ import {
   submitAppReviewInFirestore,
   subscribeToAccessLogs,
   subscribeToAccessRequests,
+  subscribeToActivityLogs,
   subscribeToAppReviews,
   subscribeToApps,
   subscribeToPaidGrants,
@@ -31,6 +33,9 @@ import type {
   AccessRequest,
   AccessRequestInput,
   ActiveNavSection,
+  ActivityActorRole,
+  ActivityEventType,
+  ActivityLogEntry,
   AppCard,
   AppCardInput,
   AppCategory,
@@ -47,6 +52,7 @@ import {
   formatFirebaseAuthError,
   generateAccessCode,
   hasUnlockedAppAccess,
+  validateVisitorDisplayName,
   type SortOrder,
 } from './utils/analytics';
 import {
@@ -54,6 +60,7 @@ import {
   detectDeviceLabel,
   loadLocalOpenHistory,
   loadVisitorProfile,
+  resolveVisitorLocationLabel,
   saveLocalOpenHistory,
   saveVisitorProfile,
 } from './utils/visitor';
@@ -81,6 +88,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<ActiveNavSection>('catalog');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [enteredAdminFromWelcome, setEnteredAdminFromWelcome] = useState(false);
 
   // Filter & search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,9 +106,11 @@ export default function App() {
   const [appsLoading, setAppsLoading] = useState(true);
   const [starterFallbackApps, setStarterFallbackApps] = useState<AppCard[]>(STARTER_APPS);
   const [cloudAccessLogs, setCloudAccessLogs] = useState<AccessLogEntry[] | null>(null);
+  const [cloudActivityLogs, setCloudActivityLogs] = useState<ActivityLogEntry[] | null>(null);
   const [cloudAccessRequests, setCloudAccessRequests] = useState<AccessRequest[]>([]);
   const [cloudPaidGrants, setCloudPaidGrants] = useState<PaidGrant[]>([]);
   const [cloudReviews, setCloudReviews] = useState<AppReview[]>([]);
+  const [localActivityLogs, setLocalActivityLogs] = useState<ActivityLogEntry[]>([]);
   const [fallbackRequests, setFallbackRequests] = useState<AccessRequest[]>([]);
   const [fallbackGrants, setFallbackGrants] = useState<PaidGrant[]>([]);
   const [fallbackReviews, setFallbackReviews] = useState<AppReview[]>([]);
@@ -120,6 +130,11 @@ export default function App() {
       setAuthLoading(false);
     });
     return () => unsub();
+  }, []);
+
+  // Prefetch coarse session location quietly so entry & open logs include origin city/region
+  useEffect(() => {
+    void resolveVisitorLocationLabel();
   }, []);
 
   // Real-time Firestore listener for app cards
@@ -150,10 +165,11 @@ export default function App() {
   }, [isAdminAuthorized]);
 
 
-  // Real-time Firestore listeners for Admin-only collections (accessLogs, accessRequests, paidGrants)
+  // Real-time Firestore listeners for Admin-only collections (accessLogs, activityLogs, accessRequests, paidGrants)
   useEffect(() => {
     if (!isAdminAuthorized) {
       setCloudAccessLogs(null);
+      setCloudActivityLogs(null);
       setCloudAccessRequests([]);
       setCloudPaidGrants([]);
       return;
@@ -161,6 +177,10 @@ export default function App() {
     const unsubLogs = subscribeToAccessLogs(
       (logs) => setCloudAccessLogs(logs),
       () => setCloudAccessLogs([])
+    );
+    const unsubActivity = subscribeToActivityLogs(
+      (logs) => setCloudActivityLogs(logs),
+      () => setCloudActivityLogs([])
     );
     const unsubReqs = subscribeToAccessRequests(
       (reqs) => setCloudAccessRequests(reqs),
@@ -172,6 +192,7 @@ export default function App() {
     );
     return () => {
       unsubLogs();
+      unsubActivity();
       unsubReqs();
       unsubGrants();
     };
@@ -229,6 +250,13 @@ export default function App() {
     );
   }, [usingStarterFallback, cloudAccessLogs, localHistory]);
 
+  const adminActivityLogs: ActivityLogEntry[] = useMemo(() => {
+    if (!usingStarterFallback && cloudActivityLogs !== null) {
+      return cloudActivityLogs;
+    }
+    return localActivityLogs;
+  }, [usingStarterFallback, cloudActivityLogs, localActivityLogs]);
+
   const adminAccessRequests: AccessRequest[] = usingStarterFallback
     ? fallbackRequests
     : cloudAccessRequests;
@@ -279,15 +307,94 @@ export default function App() {
     saveVisitorProfile(nextProfile);
   };
 
+  const resolveAdminActorName = (userOverride?: User | null): string => {
+    const u = userOverride ?? authUser;
+    if (u?.displayName && u.displayName.trim().length >= 2) {
+      return u.displayName.trim().slice(0, 80);
+    }
+    if (validateVisitorDisplayName(visitor.visitorName).valid) {
+      return visitor.visitorName.trim().slice(0, 80);
+    }
+    if (u?.email) return u.email.slice(0, 80);
+    return 'Admin Alief';
+  };
+
+  const logActivityEvent = async (params: {
+    eventType: ActivityEventType;
+    actorName: string;
+    actorRole: ActivityActorRole;
+    actorIdentifier: string;
+    actionSummary: string;
+    targetName?: string;
+  }) => {
+    const deviceLabel = detectDeviceLabel();
+    const locationLabel = await resolveVisitorLocationLabel();
+    const nowMs = Date.now();
+    const entry: ActivityLogEntry = {
+      id: `local_act_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+      eventType: params.eventType,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      actorIdentifier: params.actorIdentifier,
+      actionSummary: params.actionSummary,
+      targetName: params.targetName ?? '',
+      deviceLabel,
+      locationLabel,
+      createdAtMs: nowMs,
+    };
+
+    if (usingStarterFallback) {
+      setLocalActivityLogs((prev) => [entry, ...prev].slice(0, 200));
+      return;
+    }
+
+    try {
+      await recordActivityLogInFirestore({
+        ...params,
+        deviceLabel,
+        locationLabel,
+      });
+    } catch {
+      // Non-blocking audit log write
+    }
+  };
+
   const handleEnterCatalogFromWelcome = (name: string) => {
-    updateVisitorName(name);
+    const check = validateVisitorDisplayName(name);
+    const finalName = check.valid
+      ? check.cleaned
+      : name.trim().slice(0, 60) || 'Pengunjung';
+    updateVisitorName(finalName);
+    setEnteredAdminFromWelcome(false);
     setActiveSection('catalog');
     setSelectedAppId(null);
     setShowWelcome(false);
+    void logActivityEvent({
+      eventType: 'enter_app',
+      actorName: finalName,
+      actorRole: isAdminAuthorized ? 'admin' : 'visitor',
+      actorIdentifier: isAdminAuthorized
+        ? authUser?.email || visitor.visitorId
+        : visitor.visitorId,
+      actionSummary: 'Masuk ke katalog Alief Store',
+    });
   };
 
   const handleEnterAdminFromWelcome = (name: string) => {
-    updateVisitorName(name);
+    const check = validateVisitorDisplayName(name);
+    if (check.valid) {
+      updateVisitorName(check.cleaned);
+      void logActivityEvent({
+        eventType: 'enter_app',
+        actorName: check.cleaned,
+        actorRole: isAdminAuthorized ? 'admin' : 'visitor',
+        actorIdentifier: isAdminAuthorized
+          ? authUser?.email || visitor.visitorId
+          : visitor.visitorId,
+        actionSummary: 'Masuk menuju halaman Dashboard Admin',
+      });
+    }
+    setEnteredAdminFromWelcome(true);
     setActiveSection('admin');
     setSelectedAppId(null);
     setShowWelcome(false);
@@ -411,6 +518,7 @@ export default function App() {
 
     setIsRecordingOpen(true);
     const deviceLabel = detectDeviceLabel();
+    const locationLabel = await resolveVisitorLocationLabel();
     const isFirstOpen = !visitor.openedAppIds.includes(app.id);
     const nowMs = Date.now();
 
@@ -423,13 +531,22 @@ export default function App() {
     setVisitor(updatedProfile);
     saveVisitorProfile(updatedProfile);
 
+    const actorDisplayName = isAdminAuthorized
+      ? resolveAdminActorName()
+      : updatedProfile.visitorName;
+    const actorRole: ActivityActorRole = isAdminAuthorized ? 'admin' : 'visitor';
+    const actorIdentifier = isAdminAuthorized
+      ? authUser?.email || updatedProfile.visitorId
+      : updatedProfile.visitorId;
+
     const newLocalEntry: AccessLogEntry = {
       id: `local_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
       appId: app.id,
       appName: app.name,
       visitorId: updatedProfile.visitorId,
-      visitorName: updatedProfile.visitorName,
+      visitorName: actorDisplayName,
       deviceLabel,
+      locationLabel,
       openedAtMs: nowMs,
     };
     const nextHistory = [newLocalEntry, ...localHistory].slice(0, 100);
@@ -450,12 +567,32 @@ export default function App() {
               : item
           )
         );
+        setLocalActivityLogs((prev) =>
+          [
+            {
+              id: `local_act_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+              eventType: 'open_app' as const,
+              actorName: actorDisplayName,
+              actorRole,
+              actorIdentifier,
+              actionSummary: `Membuka aplikasi "${app.name}"`,
+              targetName: app.name,
+              deviceLabel,
+              locationLabel,
+              createdAtMs: nowMs,
+            },
+            ...prev,
+          ].slice(0, 200)
+        );
       } else {
         await recordAppOpenInFirestore({
           app,
           visitorId: updatedProfile.visitorId,
-          visitorName: updatedProfile.visitorName,
+          visitorName: actorDisplayName,
+          actorRole,
+          actorIdentifier,
           deviceLabel,
+          locationLabel,
           isFirstOpenByVisitor: isFirstOpen,
         });
       }
@@ -469,7 +606,29 @@ export default function App() {
   const handleAdminSignIn = async () => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const signedUser = cred.user;
+      const isSignedAdmin = Boolean(
+        signedUser.emailVerified &&
+          signedUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+      );
+      if (isSignedAdmin) {
+        const adminName = resolveAdminActorName(signedUser);
+        if (
+          visitor.visitorName === 'Pengunjung' &&
+          signedUser.displayName &&
+          signedUser.displayName.trim().length >= 2
+        ) {
+          updateVisitorName(signedUser.displayName.trim());
+        }
+        await logActivityEvent({
+          eventType: 'admin_login',
+          actorName: adminName,
+          actorRole: 'admin',
+          actorIdentifier: signedUser.email || signedUser.uid,
+          actionSummary: 'Masuk sebagai Admin (Google Auth)',
+        });
+      }
     } catch (err) {
       const hostname =
         typeof window !== 'undefined' ? window.location.hostname : '';
@@ -515,21 +674,28 @@ export default function App() {
     ? visitor.pendingRequestAppIds.includes(selectedApp.id)
     : false;
 
+  const isShowingAdminAuthOnly =
+    !selectedApp && activeSection === 'admin' && !isAdminAuthorized;
+  const shouldReturnToWelcomeFromAuth =
+    enteredAdminFromWelcome || !validateVisitorDisplayName(visitor.visitorName).valid;
+
   return (
     <div className="min-h-screen w-full bg-[#8ea4b3] py-3 px-3 sm:py-5 sm:px-5 lg:py-6 lg:px-6 flex justify-center">
       <div className="clay-shell w-full max-w-[1400px] min-h-[calc(100vh-3rem)] rounded-[34px] p-4 sm:p-5 lg:p-6 flex gap-6">
-        <Sidebar
-          visitorName={visitor.visitorName}
-          activeSection={activeSection}
-          isAdminAuthenticated={isAdminAuthorized}
-          adminEmail={authUser?.email ?? null}
-          totalAppsCount={publishedApps.length}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-          onSelectSection={handleSelectSection}
-          onReturnWelcome={() => setShowWelcome(true)}
-          onAdminSignOut={() => void handleAdminSignOut()}
-        />
+        {!isShowingAdminAuthOnly && (
+          <Sidebar
+            visitorName={visitor.visitorName}
+            activeSection={activeSection}
+            isAdminAuthenticated={isAdminAuthorized}
+            adminEmail={authUser?.email ?? null}
+            totalAppsCount={publishedApps.length}
+            mobileOpen={mobileMenuOpen}
+            onCloseMobile={() => setMobileMenuOpen(false)}
+            onSelectSection={handleSelectSection}
+            onReturnWelcome={() => setShowWelcome(true)}
+            onAdminSignOut={() => void handleAdminSignOut()}
+          />
+        )}
 
         <main className="flex-1 min-w-0 flex flex-col">
           {selectedApp ? (
@@ -558,22 +724,75 @@ export default function App() {
               usingStarterFallback={usingStarterFallback}
               apps={allApps}
               accessLogs={adminAccessLogs}
+              activityLogs={adminActivityLogs}
               accessRequests={adminAccessRequests}
               paidGrants={adminPaidGrants}
               reviews={allReviews}
               onSignInGoogle={handleAdminSignIn}
               onSignOut={handleAdminSignOut}
+              onBackFromAuth={() => {
+                if (shouldReturnToWelcomeFromAuth) {
+                  setEnteredAdminFromWelcome(false);
+                  setActiveSection('catalog');
+                  setShowWelcome(true);
+                } else {
+                  setActiveSection('catalog');
+                }
+              }}
+              backFromAuthLabel={
+                shouldReturnToWelcomeFromAuth
+                  ? 'Kembali ke Halaman Sambutan'
+                  : 'Kembali ke Katalog'
+              }
               onCreateApp={async (input: AppCardInput) => {
                 await createAppCardInFirestore(input);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Menambah kartu aplikasi "${input.name}"`,
+                  targetName: input.name,
+                });
               }}
               onUpdateApp={async (appId: string, input: AppCardInput) => {
                 await updateAppCardInFirestore(appId, input);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Mengedit kartu aplikasi "${input.name}"`,
+                  targetName: input.name,
+                });
               }}
               onTogglePublish={async (appId: string, nextPublished: boolean) => {
+                const targetName =
+                  allApps.find((a) => a.id === appId)?.name ?? appId;
                 await toggleAppPublishInFirestore(appId, nextPublished);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Mengubah status "${targetName}" menjadi ${
+                    nextPublished ? 'Aktif' : 'Draft'
+                  }`,
+                  targetName,
+                });
               }}
               onDeleteApp={async (appId: string) => {
+                const targetName =
+                  allApps.find((a) => a.id === appId)?.name ?? appId;
                 await deleteAppCardInFirestore(appId);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Menghapus kartu aplikasi "${targetName}"`,
+                  targetName,
+                });
               }}
               onApprovePaymentRequest={async (req: AccessRequest) => {
                 if (usingStarterFallback) {
@@ -608,11 +827,29 @@ export default function App() {
                     },
                     ...prev,
                   ]);
+                  await logActivityEvent({
+                    eventType: 'admin_manage',
+                    actorName: resolveAdminActorName(),
+                    actorRole: 'admin',
+                    actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                    actionSummary: `Menyetujui akses berbayar "${req.appName}" untuk ${req.buyerName}`,
+                    targetName: req.appName,
+                  });
                   return code;
                 }
-                return approveAccessRequestInFirestore(req);
+                const code = await approveAccessRequestInFirestore(req);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Menyetujui akses berbayar "${req.appName}" untuk ${req.buyerName}`,
+                  targetName: req.appName,
+                });
+                return code;
               }}
               onRejectPaymentRequest={async (requestId: string) => {
+                const req = adminAccessRequests.find((r) => r.id === requestId);
                 if (usingStarterFallback) {
                   setFallbackRequests((prev) =>
                     prev.map((item) =>
@@ -624,6 +861,14 @@ export default function App() {
                   return;
                 }
                 await rejectAccessRequestInFirestore(requestId);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Menolak permintaan akses "${req?.appName ?? 'Aplikasi'}" dari ${req?.buyerName ?? 'Pembeli'}`,
+                  targetName: req?.appName ?? '',
+                });
               }}
               onGrantManualAccess={async (params: {
                 app: AppCard;
@@ -649,19 +894,47 @@ export default function App() {
                   ]);
                   return finalKey;
                 }
-                return grantManualPaidAccessInFirestore(params);
+                const issuedKey = await grantManualPaidAccessInFirestore(params);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Memberi akses manual "${params.app.name}" kepada ${params.recipientLabel}`,
+                  targetName: params.app.name,
+                });
+                return issuedKey;
               }}
               onRevokeGrant={async (grantId: string) => {
+                const grant = adminPaidGrants.find((g) => g.id === grantId);
                 if (usingStarterFallback) {
                   setFallbackGrants((prev) => prev.filter((g) => g.id !== grantId));
                   return;
                 }
                 await revokePaidGrantInFirestore(grantId);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Mencabut akses berbayar "${grant?.appName ?? 'Aplikasi'}" milik ${grant?.recipientLabel ?? 'Pengguna'}`,
+                  targetName: grant?.appName ?? '',
+                });
               }}
-              onSeedStarterApps={seedStarterAppsToFirestore}
+              onSeedStarterApps={async () => {
+                await seedStarterAppsToFirestore();
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: 'Memuat 6 aplikasi bawaan ke katalog',
+                });
+              }}
               onResetAllStats={async () => {
                 clearLocalOpenHistory();
                 setLocalHistory([]);
+                setLocalActivityLogs([]);
                 setVisitor((prev) => {
                   const next: VisitorProfile = {
                     ...prev,
@@ -693,6 +966,7 @@ export default function App() {
                 return resetAllCatalogMetricsInFirestore();
               }}
               onToggleReviewVisibility={async (reviewId: string, nextVisible: boolean) => {
+                const rev = allReviews.find((r) => r.id === reviewId);
                 if (usingStarterFallback) {
                   setFallbackReviews((prev) =>
                     prev.map((r) =>
@@ -702,13 +976,30 @@ export default function App() {
                   return;
                 }
                 await toggleReviewVisibilityInFirestore(reviewId, nextVisible);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `${nextVisible ? 'Menampilkan' : 'Menyembunyikan'} ulasan dari ${rev?.reviewerName ?? 'Pengguna'} di "${rev?.appName ?? 'Aplikasi'}"`,
+                  targetName: rev?.appName ?? '',
+                });
               }}
               onDeleteReview={async (reviewId: string) => {
+                const rev = allReviews.find((r) => r.id === reviewId);
                 if (usingStarterFallback) {
                   setFallbackReviews((prev) => prev.filter((r) => r.id !== reviewId));
                   return;
                 }
                 await deleteAppReviewInFirestore(reviewId);
+                await logActivityEvent({
+                  eventType: 'admin_manage',
+                  actorName: resolveAdminActorName(),
+                  actorRole: 'admin',
+                  actorIdentifier: authUser?.email || authUser?.uid || 'admin',
+                  actionSummary: `Menghapus ulasan dari ${rev?.reviewerName ?? 'Pengguna'} di "${rev?.appName ?? 'Aplikasi'}"`,
+                  targetName: rev?.appName ?? '',
+                });
               }}
               onOpenMobileMenu={() => setMobileMenuOpen(true)}
             />

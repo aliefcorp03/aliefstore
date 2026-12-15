@@ -275,6 +275,11 @@
           "minLength": 1,
           "maxLength": 60
         },
+        "locationLabel": {
+          "type": "string",
+          "description": "Approximate city/region/country or timezone label of the visitor.",
+          "maxLength": 100
+        },
         "openedAt": {
           "type": "string",
           "format": "date-time",
@@ -433,6 +438,72 @@
         "grantedAt"
       ]
     },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit record capturing visitor entries into the app, app launches, admin logins, and admin management actions with full names.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "description": "Category of the recorded activity event.",
+          "enum": ["enter_app", "open_app", "admin_login", "admin_manage"]
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Full display name of the visitor or administrator.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "actorRole": {
+          "type": "string",
+          "description": "Role of the actor performing the action.",
+          "enum": ["visitor", "admin"]
+        },
+        "actorIdentifier": {
+          "type": "string",
+          "description": "Visitor ID or verified admin email/UID for correlation (Admin-readable only).",
+          "minLength": 4,
+          "maxLength": 120
+        },
+        "actionSummary": {
+          "type": "string",
+          "description": "Human-readable description of entering or managing the app.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Optional target app or item name affected by the action.",
+          "maxLength": 100
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Browser and device summary label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "locationLabel": {
+          "type": "string",
+          "description": "Approximate city/region/country or timezone label of the actor.",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the activity occurred."
+        }
+      },
+      "required": [
+        "eventType",
+        "actorName",
+        "actorRole",
+        "actorIdentifier",
+        "actionSummary",
+        "targetName",
+        "deviceLabel",
+        "createdAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authorized administrator registry document keyed by Firebase Auth UID.",
@@ -466,6 +537,10 @@
     "/accessLogs/{logId}": {
       "schema": { "$ref": "#/entities/AccessLog" },
       "description": "Append-only log of visitor app launches, readable exclusively by verified administrators."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only audit log recording who enters the app and who logs in/manages cards, payments, or reviews with full names, readable exclusively by verified administrators."
     },
     "/accessRequests/{requestId}": {
       "schema": { "$ref": "#/entities/AccessRequest" },

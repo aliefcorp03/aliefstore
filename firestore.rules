@@ -97,6 +97,14 @@ service cloud.firestore {
       return gt in ['visitor', 'code'];
     }
 
+    function isValidActivityEventType(et) {
+      return et in ['enter_app', 'open_app', 'admin_login', 'admin_manage'];
+    }
+
+    function isValidActivityRole(role) {
+      return role in ['visitor', 'admin'];
+    }
+
     function isValidFeaturesList(list) {
       return list is list &&
         list.size() <= 8 &&
@@ -223,6 +231,7 @@ service cloud.firestore {
           'visitorId',
           'visitorName',
           'deviceLabel',
+          'locationLabel',
           'openedAt'
         ]) &&
         isValidId(data.appId) && data.appId.size() <= 64 &&
@@ -230,8 +239,42 @@ service cloud.firestore {
         isValidId(data.visitorId) && data.visitorId.size() >= 4 && data.visitorId.size() <= 64 &&
         data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 60 &&
         data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 60 &&
+        (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 100)) &&
         data.openedAt is timestamp &&
         data.openedAt == request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'eventType',
+          'actorName',
+          'actorRole',
+          'actorIdentifier',
+          'actionSummary',
+          'targetName',
+          'deviceLabel',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventType',
+          'actorName',
+          'actorRole',
+          'actorIdentifier',
+          'actionSummary',
+          'targetName',
+          'deviceLabel',
+          'locationLabel',
+          'createdAt'
+        ]) &&
+        data.eventType is string && isValidActivityEventType(data.eventType) &&
+        data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80 &&
+        data.actorRole is string && isValidActivityRole(data.actorRole) &&
+        data.actorIdentifier is string && data.actorIdentifier.size() >= 4 && data.actorIdentifier.size() <= 120 &&
+        data.actionSummary is string && data.actionSummary.size() >= 1 && data.actionSummary.size() <= 160 &&
+        data.targetName is string && data.targetName.size() <= 100 &&
+        data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 60 &&
+        (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 100)) &&
+        data.createdAt is timestamp;
     }
 
     function isValidAccessRequest(data) {
@@ -409,6 +452,27 @@ service cloud.firestore {
         isValidAccessLog(incoming()) &&
         exists(/databases/$(database)/documents/apps/$(incoming().appId)) &&
         get(/databases/$(database)/documents/apps/$(incoming().appId)).data.isPublished == true;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(logId) && isAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /activityLogs/{logId}
+    // ---------------------------------------------------------
+    match /activityLogs/{logId} {
+      // Strictly Admin-only reads to inspect who entered and who managed the app
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+
+      // Visitors can only append visitor entry/open records;
+      // Only verified admins can create admin_login and admin_manage audit records.
+      allow create: if isValidId(logId) &&
+        isValidActivityLog(incoming()) &&
+        incoming().createdAt == request.time && (
+          (incoming().actorRole == 'visitor' && incoming().eventType in ['enter_app', 'open_app']) ||
+          (isSignedIn() && incoming().actorRole == 'admin' && incoming().eventType in ['enter_app', 'open_app', 'admin_login', 'admin_manage'] && isAdmin())
+        );
 
       allow update: if false;
       allow delete: if isSignedIn() && isValidId(logId) && isAdmin();

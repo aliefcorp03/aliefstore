@@ -25,6 +25,9 @@ import type {
   AccessLogEntry,
   AccessRequest,
   AccessRequestInput,
+  ActivityActorRole,
+  ActivityEventType,
+  ActivityLogEntry,
   AppCard,
   AppCardInput,
   AppReview,
@@ -86,6 +89,10 @@ function mapAppDoc(id: string, data: DocumentData): AppCard {
 }
 
 function mapAccessLogDoc(id: string, data: DocumentData): AccessLogEntry {
+  const loc =
+    typeof data.locationLabel === 'string' && data.locationLabel.trim()
+      ? data.locationLabel.trim()
+      : undefined;
   return {
     id,
     appId: String(data.appId ?? ''),
@@ -93,7 +100,35 @@ function mapAccessLogDoc(id: string, data: DocumentData): AccessLogEntry {
     visitorId: String(data.visitorId ?? ''),
     visitorName: String(data.visitorName ?? 'Pengunjung'),
     deviceLabel: String(data.deviceLabel ?? 'Web · Desktop'),
+    locationLabel: loc,
     openedAtMs: toMillis(data.openedAt),
+  };
+}
+
+function mapActivityLogDoc(id: string, data: DocumentData): ActivityLogEntry {
+  const eventType: ActivityEventType =
+    data.eventType === 'open_app' ||
+    data.eventType === 'admin_login' ||
+    data.eventType === 'admin_manage'
+      ? data.eventType
+      : 'enter_app';
+  const actorRole: ActivityActorRole =
+    data.actorRole === 'admin' ? 'admin' : 'visitor';
+  const loc =
+    typeof data.locationLabel === 'string' && data.locationLabel.trim()
+      ? data.locationLabel.trim()
+      : undefined;
+  return {
+    id,
+    eventType,
+    actorName: String(data.actorName ?? 'Pengunjung'),
+    actorRole,
+    actorIdentifier: String(data.actorIdentifier ?? ''),
+    actionSummary: String(data.actionSummary ?? ''),
+    targetName: String(data.targetName ?? ''),
+    deviceLabel: String(data.deviceLabel ?? 'Web · Desktop'),
+    locationLabel: loc,
+    createdAtMs: toMillis(data.createdAt),
   };
 }
 
@@ -208,6 +243,80 @@ export function subscribeToAccessLogs(
       }
     }
   );
+}
+
+/**
+ * Real-time subscription to /activityLogs (strictly Admin-only) tracking
+ * who enters the app and who logs in / manages apps with full names.
+ */
+export function subscribeToActivityLogs(
+  onData: (logs: ActivityLogEntry[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'activityLogs';
+  const activityQuery = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(250)
+  );
+
+  return onSnapshot(
+    activityQuery,
+    (snapshot) => {
+      const entries = snapshot.docs.map((docSnap) =>
+        mapActivityLogDoc(docSnap.id, docSnap.data())
+      );
+      onData(entries);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+/**
+ * Records an app-entry, admin-login, or admin-management event in /activityLogs.
+ */
+export async function recordActivityLogInFirestore(params: {
+  eventType: ActivityEventType;
+  actorName: string;
+  actorRole: ActivityActorRole;
+  actorIdentifier: string;
+  actionSummary: string;
+  targetName?: string;
+  deviceLabel: string;
+  locationLabel?: string;
+}): Promise<string> {
+  const logId = `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `activityLogs/${logId}`;
+  const cleanName = params.actorName.trim().slice(0, 80);
+  const safeName = cleanName.length >= 2 ? cleanName : 'Pengunjung';
+  const cleanId = params.actorIdentifier.trim().slice(0, 120);
+  const safeId = cleanId.length >= 4 ? cleanId : 'visitor_unknown';
+  const safeLocation = (params.locationLabel ?? '').trim().slice(0, 100);
+
+  try {
+    await setDoc(doc(db, 'activityLogs', logId), {
+      eventType: params.eventType,
+      actorName: safeName,
+      actorRole: params.actorRole,
+      actorIdentifier: safeId,
+      actionSummary: params.actionSummary.trim().slice(0, 160) || 'Masuk aplikasi',
+      targetName: (params.targetName ?? '').trim().slice(0, 100),
+      deviceLabel: (params.deviceLabel.trim() || 'Web · Desktop').slice(0, 60),
+      ...(safeLocation ? { locationLabel: safeLocation } : {}),
+      createdAt: serverTimestamp(),
+    });
+    return logId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
 }
 
 /**
@@ -554,19 +663,39 @@ export async function revokePaidGrantInFirestore(grantId: string): Promise<void>
 }
 
 /**
- * Atomically logs a visitor app launch and increments real-time openCount / uniqueVisitors.
+ * Atomically logs a visitor app launch and increments real-time openCount / uniqueVisitors,
+ * while also appending a unified entry to /activityLogs.
  */
 export async function recordAppOpenInFirestore(params: {
   app: AppCard;
   visitorId: string;
   visitorName: string;
+  actorRole?: ActivityActorRole;
+  actorIdentifier?: string;
   deviceLabel: string;
+  locationLabel?: string;
   isFirstOpenByVisitor: boolean;
 }): Promise<string> {
-  const { app, visitorId, visitorName, deviceLabel, isFirstOpenByVisitor } = params;
+  const {
+    app,
+    visitorId,
+    visitorName,
+    actorRole = 'visitor',
+    actorIdentifier,
+    deviceLabel,
+    locationLabel,
+    isFirstOpenByVisitor,
+  } = params;
   const logId = `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const actId = `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const appRef = doc(db, 'apps', app.id);
   const logRef = doc(db, 'accessLogs', logId);
+  const actRef = doc(db, 'activityLogs', actId);
+
+  const safeName = (visitorName.trim() || 'Pengunjung').slice(0, 60);
+  const safeDevice = (deviceLabel.trim() || 'Web · Desktop').slice(0, 60);
+  const safeIdentifier = (actorIdentifier?.trim() || visitorId).slice(0, 120);
+  const safeLocation = (locationLabel ?? '').trim().slice(0, 100);
 
   try {
     const batch = writeBatch(db);
@@ -574,9 +703,22 @@ export async function recordAppOpenInFirestore(params: {
       appId: app.id.slice(0, 64),
       appName: app.name.trim().slice(0, 80) || 'Aplikasi',
       visitorId: visitorId.slice(0, 64),
-      visitorName: (visitorName.trim() || 'Pengunjung').slice(0, 60),
-      deviceLabel: (deviceLabel.trim() || 'Web · Desktop').slice(0, 60),
+      visitorName: safeName,
+      deviceLabel: safeDevice,
+      ...(safeLocation ? { locationLabel: safeLocation } : {}),
       openedAt: serverTimestamp(),
+    });
+
+    batch.set(actRef, {
+      eventType: 'open_app',
+      actorName: safeName.length >= 2 ? safeName : 'Pengunjung',
+      actorRole,
+      actorIdentifier: safeIdentifier.length >= 4 ? safeIdentifier : visitorId.slice(0, 64),
+      actionSummary: `Membuka aplikasi "${app.name.trim().slice(0, 80) || 'Aplikasi'}"`,
+      targetName: app.name.trim().slice(0, 100),
+      deviceLabel: safeDevice,
+      ...(safeLocation ? { locationLabel: safeLocation } : {}),
+      createdAt: serverTimestamp(),
     });
 
     batch.update(appRef, {
@@ -729,10 +871,11 @@ export async function resetAllCatalogMetricsInFirestore(): Promise<{
   let deletedLogsCount = 0;
 
   try {
-    const [appsSnap, reviewsSnap, logsSnap] = await Promise.all([
+    const [appsSnap, reviewsSnap, logsSnap, activitySnap] = await Promise.all([
       getDocs(collection(db, 'apps')),
       getDocs(collection(db, 'appReviews')),
       getDocs(collection(db, 'accessLogs')),
+      getDocs(collection(db, 'activityLogs')),
     ]);
 
     const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
@@ -760,6 +903,13 @@ export async function resetAllCatalogMetricsInFirestore(): Promise<{
       deletedLogsCount += 1;
       ops.push((batch) => {
         batch.delete(logDoc.ref);
+      });
+    }
+
+    for (const actDoc of activitySnap.docs) {
+      deletedLogsCount += 1;
+      ops.push((batch) => {
+        batch.delete(actDoc.ref);
       });
     }
 

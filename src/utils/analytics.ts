@@ -89,6 +89,118 @@ export function hasUnlockedAppAccess(
   return unlockedAppIds.includes(app.id);
 }
 
+export interface VisitorNameValidationResult {
+  valid: boolean;
+  cleaned: string;
+  error?: string;
+}
+
+const GENERIC_VISITOR_NAMES = new Set([
+  'pengunjung',
+  'guest',
+  'anonim',
+  'anonymous',
+  'user',
+  'tamu',
+]);
+
+/**
+ * Ensures visitors enter an actual name (>= 2 letters, not just initials or generic placeholders)
+ * so every entry and management log shows who accessed the app.
+ */
+export function validateVisitorDisplayName(
+  rawName: string
+): VisitorNameValidationResult {
+  const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const alnum = cleaned.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '');
+  if (alnum.length < 2) {
+    return {
+      valid: false,
+      cleaned,
+      error: 'Masukkan nama Anda (minimal 2 huruf, bukan hanya inisial).',
+    };
+  }
+
+  const tokens = cleaned.split(' ').filter(Boolean);
+  const allSingleInitials = tokens.every(
+    (token) => token.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '').length <= 1
+  );
+  if (allSingleInitials) {
+    return {
+      valid: false,
+      cleaned,
+      error: 'Tulis nama Anda, bukan hanya inisial (contoh: Budi Santoso).',
+    };
+  }
+
+  if (GENERIC_VISITOR_NAMES.has(cleaned.toLowerCase())) {
+    return {
+      valid: false,
+      cleaned,
+      error:
+        'Gunakan nama asli atau nama panggilan Anda (bukan "Pengunjung" atau "Tamu").',
+    };
+  }
+
+  return { valid: true, cleaned };
+}
+
+export interface GeoLocationPayload {
+  city?: string | null;
+  region?: string | null;
+  regionName?: string | null;
+  cityName?: string | null;
+  country?: string | null;
+  country_name?: string | null;
+  countryName?: string | null;
+}
+
+/**
+ * Formats coarse city/region/country fields into a compact <= 100 char location string.
+ */
+export function formatLocationFromGeoResponse(
+  payload: GeoLocationPayload | null | undefined
+): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const city = String(payload.city ?? payload.cityName ?? '').trim();
+  const region = String(payload.region ?? payload.regionName ?? '').trim();
+  const country = String(
+    payload.country_name ?? payload.countryName ?? payload.country ?? ''
+  ).trim();
+
+  const parts: string[] = [];
+  for (const part of [city, region, country]) {
+    if (!part) continue;
+    const alreadyExists = parts.some(
+      (existingPart) => existingPart.toLowerCase() === part.toLowerCase()
+    );
+    if (!alreadyExists) {
+      parts.push(part);
+    }
+  }
+
+  return parts.join(', ').slice(0, 100);
+}
+
+/**
+ * Derives a clean regional fallback label from the browser's IANA timezone when
+ * IP geolocation is unavailable or blocked.
+ */
+export function deriveFallbackLocationLabel(timeZone?: string): string {
+  const tz = (timeZone ?? '').trim();
+  if (!tz) return 'Lokasi tidak diketahui';
+  if (tz === 'Asia/Jakarta' || tz === 'Asia/Pontianak') {
+    return `Wilayah WIB (${tz})`.slice(0, 100);
+  }
+  if (tz === 'Asia/Makassar') {
+    return `Wilayah WITA (${tz})`.slice(0, 100);
+  }
+  if (tz === 'Asia/Jayapura') {
+    return `Wilayah WIT (${tz})`.slice(0, 100);
+  }
+  return `Zona ${tz}`.slice(0, 100);
+}
+
 /**
  * Validates app card form input against the exact firebase-blueprint.json schema bounds.
  */
@@ -365,6 +477,7 @@ export function summarizeVisitors(logs: readonly AccessLogEntry[]): VisitorSumma
       visitorId: string;
       visitorName: string;
       deviceLabel: string;
+      locationLabel: string;
       totalOpens: number;
       lastOpenedAtMs: number;
       apps: Map<string, { appId: string; appName: string; count: number }>;
@@ -378,6 +491,7 @@ export function summarizeVisitors(logs: readonly AccessLogEntry[]): VisitorSumma
         visitorId: log.visitorId,
         visitorName: log.visitorName,
         deviceLabel: log.deviceLabel,
+        locationLabel: log.locationLabel?.trim() || '',
         totalOpens: 0,
         lastOpenedAtMs: log.openedAtMs,
         apps: new Map(),
@@ -390,6 +504,11 @@ export function summarizeVisitors(logs: readonly AccessLogEntry[]): VisitorSumma
       record.lastOpenedAtMs = log.openedAtMs;
       record.visitorName = log.visitorName;
       record.deviceLabel = log.deviceLabel;
+      if (log.locationLabel?.trim()) {
+        record.locationLabel = log.locationLabel.trim();
+      }
+    } else if (!record.locationLabel && log.locationLabel?.trim()) {
+      record.locationLabel = log.locationLabel.trim();
     }
 
     const appEntry = record.apps.get(log.appId);
@@ -414,6 +533,7 @@ export function summarizeVisitors(logs: readonly AccessLogEntry[]): VisitorSumma
         visitorId: item.visitorId,
         visitorName: item.visitorName,
         deviceLabel: item.deviceLabel,
+        locationLabel: item.locationLabel || undefined,
         totalOpens: item.totalOpens,
         uniqueAppsCount: perAppCounts.length,
         lastOpenedAtMs: item.lastOpenedAtMs,

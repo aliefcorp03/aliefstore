@@ -146,7 +146,29 @@ export interface AccessLogEntry {
   visitorId: string;
   visitorName: string;
   deviceLabel: string;
+  locationLabel?: string;
   openedAtMs: number;
+}
+
+export type ActivityEventType =
+  | 'enter_app'
+  | 'open_app'
+  | 'admin_login'
+  | 'admin_manage';
+
+export type ActivityActorRole = 'visitor' | 'admin';
+
+export interface ActivityLogEntry {
+  id: string;
+  eventType: ActivityEventType;
+  actorName: string;
+  actorRole: ActivityActorRole;
+  actorIdentifier: string;
+  actionSummary: string;
+  targetName: string;
+  deviceLabel: string;
+  locationLabel?: string;
+  createdAtMs: number;
 }
 
 export interface AccessRequest {
@@ -201,6 +223,7 @@ export interface VisitorSummary {
   visitorId: string;
   visitorName: string;
   deviceLabel: string;
+  locationLabel?: string;
   totalOpens: number;
   uniqueAppsCount: number;
   lastOpenedAtMs: number;
